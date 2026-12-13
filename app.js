@@ -54,7 +54,7 @@
   let levelFilter = "all";
   let chapterFilter = "all";
   let gameLevel = "A1";
-  let gameChapter = 1;
+  let gameScope = "chapter:1";
   let searchTerm = "";
   let grammarFilter = "";
 
@@ -149,22 +149,61 @@
     return chaptersForLevel(level).map((chapter) => `<option value="${chapter}" ${Number(selectedChapter) === chapter ? "selected" : ""}>Kapitel ${chapter}</option>`).join("");
   }
 
+  function gameScopeOptions(level, selectedScope) {
+    const chapters = chaptersForLevel(level);
+    const options = chapters.map((chapter) =>
+      `<option value="chapter:${chapter}" ${selectedScope === `chapter:${chapter}` ? "selected" : ""}>Kapitel ${chapter}</option>`
+    );
+    if (level === "A1") {
+      options.push(
+        `<option value="group:1" ${selectedScope === "group:1" ? "selected" : ""}>Gruppe 1 · Kapitel 1–4</option>`,
+        `<option value="group:2" ${selectedScope === "group:2" ? "selected" : ""}>Gruppe 2 · Kapitel 5–8</option>`,
+        `<option value="group:3" ${selectedScope === "group:3" ? "selected" : ""}>Gruppe 3 · Kapitel 9–12</option>`,
+        `<option value="group:4" ${selectedScope === "group:4" ? "selected" : ""}>Gruppe 4 · Kapitel 13–16</option>`,
+        `<option value="all" ${selectedScope === "all" ? "selected" : ""}>Alle A1-Kapitel · Kapitel 1–16</option>`
+      );
+    }
+    return options.join("");
+  }
+
+  function gameScopeLabel() {
+    if (gameScope === "all") return "Alle A1-Kapitel · Kapitel 1–16";
+    const [type, value] = gameScope.split(":");
+    if (type === "group") {
+      const start = (Number(value) - 1) * 4 + 1;
+      return `Gruppe ${value} · Kapitel ${start}–${start + 3}`;
+    }
+    return `Kapitel ${Number(value) || 1}`;
+  }
+
+  function wordMatchesGameScope(word) {
+    if (word.level !== gameLevel) return false;
+    if (gameScope === "all") return true;
+    const [type, value] = gameScope.split(":");
+    const chapter = Number(word.chapter);
+    if (type === "group") {
+      const start = (Number(value) - 1) * 4 + 1;
+      return chapter >= start && chapter <= start + 3;
+    }
+    return chapter === Number(value);
+  }
+
   function populateChapterSelect(select, level, selectedChapter) {
     if (!select) return;
     select.innerHTML = chapterOptions(level, selectedChapter);
     select.value = String(chaptersForLevel(level).includes(Number(selectedChapter)) ? Number(selectedChapter) : 1);
   }
 
-  function countGameNouns(level = gameLevel, chapter = gameChapter) {
+  function countGameNouns() {
     return data.words.filter((word) =>
       word.category === "noun" && word.word && ANSWERS.includes(word.article) &&
-      word.level === level && Number(word.chapter) === Number(chapter)
+      wordMatchesGameScope(word)
     ).length;
   }
 
   function updateGameWordCount() {
     const count = document.querySelector("#game-word-count");
-    if (count) count.textContent = `${countGameNouns()} words for ${gameLevel} · Kapitel ${gameChapter}`;
+    if (count) count.textContent = `${countGameNouns()} words for ${gameLevel} · ${gameScopeLabel()}`;
   }
 
   function setView(view) {
@@ -205,12 +244,12 @@
       <div class="section-heading"><div><h2>Choose your practice</h2><p>Your progress is saved only in this browser. Another browser starts a new player.</p></div></div>
       <section class="surface game-option">
         <div class="game-icon" aria-hidden="true">✦</div>
-        <div class="game-copy"><h3>Find the gender</h3><p id="game-word-count">${countGameNouns()} words for ${gameLevel} · Kapitel ${gameChapter}</p></div>
+        <div class="game-copy"><h3>Find the gender</h3><p id="game-word-count">${countGameNouns()} words for ${gameLevel} · ${gameScopeLabel()}</p></div>
         <div class="game-selectors">
           <label class="sr-only" for="game-level">CEFR level</label>
           <select id="game-level" aria-label="Practice level">${levelOptions(gameLevel)}</select>
-          <label class="sr-only" for="game-chapter">Kapitel</label>
-          <select id="game-chapter" aria-label="Practice Kapitel">${chapterOptions(gameLevel, gameChapter)}</select>
+          <label class="sr-only" for="game-scope">Kapitel selection</label>
+          <select id="game-scope" aria-label="Practice Kapitel scope">${gameScopeOptions(gameLevel, gameScope)}</select>
         </div>
         <button type="button" class="button button-primary" data-action="start-game">Start <span aria-hidden="true">→</span></button>
       </section>`;
@@ -219,7 +258,7 @@
   function getNouns() {
     return data.words.filter((word) =>
       word.category === "noun" && word.word && ANSWERS.includes(word.article) &&
-      word.level === gameLevel && Number(word.chapter) === Number(gameChapter)
+      wordMatchesGameScope(word)
     );
   }
 
@@ -237,8 +276,8 @@
     const word = data.words.find((item) => item.id === currentWordId);
     if (!word) {
       main.innerHTML = `
-        <div class="page-heading"><div><p class="eyebrow">PRACTICE · ${gameLevel} · KAPITEL ${gameChapter}</p><h1>Find the gender</h1><p>Choose the correct article for each noun.</p></div></div>
-        <section class="surface empty-state"><h2>No nouns in ${gameLevel} · Kapitel ${gameChapter} yet.</h2><p>Add nouns for this level and Kapitel in the Edit words section to start practicing.</p><button class="button button-primary" type="button" data-action="go-edit">Add words</button></section>`;
+        <div class="page-heading"><div><p class="eyebrow">PRACTICE · ${gameLevel} · ${gameScopeLabel()}</p><h1>Find the gender</h1><p>Choose the correct article for each noun.</p></div></div>
+        <section class="surface empty-state"><h2>No nouns in ${gameLevel} · ${gameScopeLabel()} yet.</h2><p>Add nouns for this level and Kapitel in the Edit words section to start practicing.</p><button class="button button-primary" type="button" data-action="go-edit">Add words</button></section>`;
       return;
     }
     const gender = GENDERS[word.gender] || GENDERS.exception;
@@ -248,7 +287,7 @@
       ? `<p class="feedback-line ${data.lastAnswerCorrect ? "correct" : "incorrect"}">${data.lastAnswerCorrect ? "Richtig! Well done." : `Not quite — the answer is ${escapeHtml(word.article)}.`}</p>`
       : `<p class="feedback-line">Choose the right article to reveal the word’s color.</p>`;
     main.innerHTML = `
-      <div class="page-heading"><div><p class="eyebrow">PRACTICE · ${gameLevel} · KAPITEL ${gameChapter} · ROUND ${gameRound}</p><h1>Find the gender</h1><p>Which article belongs with this noun?</p></div><button type="button" class="button button-quiet button-small" data-action="home">← Back to Start</button></div>
+      <div class="page-heading"><div><p class="eyebrow">PRACTICE · ${gameLevel} · ${gameScopeLabel()} · ROUND ${gameRound}</p><h1>Find the gender</h1><p>Which article belongs with this noun?</p></div><button type="button" class="button button-quiet button-small" data-action="home">← Back to Start</button></div>
       <section class="surface game-panel">
         <div class="game-topline"><h2>Pick the right article</h2><span class="round-count">Round ${gameRound}</span></div>
         <div class="word-card ${wordClass}" aria-live="polite">
@@ -293,6 +332,7 @@
             <div class="form-field"><label for="word-level">CEFR level</label><select id="word-level" name="level">${levelOptions(selectedLevel)}</select></div>
             <div class="form-field"><label for="word-chapter">Kapitel</label><select id="word-chapter" name="chapter">${chapterOptions(selectedLevel, selectedChapter)}</select></div>
           </div>
+          <span class="field-hint" id="word-chapter-hint">${selectedLevel === "A1" ? "A1 words can be assigned to Kapitel 1–16." : "A2 words are assigned to Kapitel 1."}</span>
           <div class="form-field"><label for="word-text">German word</label><input id="word-text" name="word" maxlength="80" required value="${escapeHtml(word?.word || "")}" placeholder="e.g. Apfel"></div>
           <div class="form-field"><label for="word-translation">Meaning <span class="muted">(optional)</span></label><input id="word-translation" name="translation" maxlength="100" value="${escapeHtml(word?.translation || "")}" placeholder="e.g. apple"></div>
           <div id="noun-fields" ${category !== "noun" ? "hidden" : ""}>
@@ -461,6 +501,9 @@
     } else if (event.target.id === "word-level") {
       const chapter = document.querySelector("#word-chapter");
       populateChapterSelect(chapter, event.target.value, chapter.value);
+      document.querySelector("#word-chapter-hint").textContent = event.target.value === "A1"
+        ? "A1 words can be assigned to Kapitel 1–16."
+        : "A2 words are assigned to Kapitel 1.";
     } else if (event.target.id === "word-gender") {
       updateArticleFromGender();
     } else if (event.target.id === "word-article") {
@@ -477,11 +520,13 @@
       renderEditor();
     } else if (event.target.id === "game-level") {
       gameLevel = event.target.value;
-      gameChapter = 1;
-      populateChapterSelect(document.querySelector("#game-chapter"), gameLevel, gameChapter);
+      gameScope = "chapter:1";
+      const scope = document.querySelector("#game-scope");
+      scope.innerHTML = gameScopeOptions(gameLevel);
+      scope.value = gameScope;
       updateGameWordCount();
-    } else if (event.target.id === "game-chapter") {
-      gameChapter = Number(event.target.value);
+    } else if (event.target.id === "game-scope") {
+      gameScope = event.target.value;
       updateGameWordCount();
     }
   });
