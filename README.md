@@ -6,25 +6,28 @@ A browser-playable German vocabulary and grammar game. Open `index.html` in a mo
 
 - A first-visit nickname prompt and a personal start page with score, right/wrong answer counts, and accuracy.
 - The **Find the gender** game, with `Der`, `Die`, `Das`, and article-less (`-`) answers. Correct answers award one point.
-- A personal word list with Nomen, Verben, Adjektive, and Andere Wörter. Each word can be assigned a CEFR level (A1 or A2) and Kapitel (A1: 1–16; A2: 1), and the list can be filtered by level and Kapitel. Nouns can be assigned a gender/article and plural form/article.
+- A shared word list with Nomen, Verben, Adjektive, and Andere Wörter. Each word can be assigned a CEFR level (A1 or A2) and Kapitel (A1: 1–16; A2: 1), and the list can be filtered by level and Kapitel. Nouns can be assigned a gender/article and plural form/article.
 - The gender game can be practiced for an individual A1 chapter, one of four A1 chapter groups (1–4, 5–8, 9–12, or 13–16), all A1 chapters together, or A2 Kapitel 1. Questions and available-word counts use the selected scope.
 - Add, edit, and delete grammar notes.
 
 ## Player privacy and saved progress
 
-The game always saves a local copy in browser storage. Nickname and score remain local. Vocabulary and grammar can optionally sync between browsers through your own Supabase project and account; without connecting Supabase, the game works as before and data stays in that browser. When connected, vocabulary and grammar are uploaded after edits and loaded when you sign in on another device. If a cloud request fails, local changes are kept and the sync status reports the problem.
+The game always saves a local copy in browser storage. Nickname and score remain local to the browser. Vocabulary and grammar are shared publicly in [`data/shared-data.json`](data/shared-data.json); edits are committed to this public repository under the connected GitHub account. Do not add private or identifying information to words or grammar notes. Local changes remain available if GitHub is unavailable and are published after reconnecting.
 
-### Enable Supabase sync
+Existing browser-local words and grammar are merged by ID with the public list on first load; local entries take precedence when IDs match. Later loads use the public list, keeping any unsent local edits. Deletions are retained locally until they can be published.
 
-1. Create a Supabase project, enable email/password authentication, and set the Auth **Site URL** (and allowed redirect URL, if configured) to the published app address.
-2. Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor. The table uses row-level security so each signed-in account can read and change only its own data.
-3. In the app, open **Cloud sync**, enter the project URL and the anon/public key from the project API settings, then create an account or sign in. Use the same Supabase account on each browser or device.
+### Enable public GitHub edits
 
-Only the project URL and public anon key belong in the browser. **Never enter a `service_role` or other secret key.** The app stores the project settings and authentication session in that browser; passwords are sent to Supabase for sign-in and are not saved by the app. Existing locally saved words and grammar are merged by ID with cloud data when first connecting an account; local versions win when the same ID exists. On later visits, synced cloud data is authoritative unless this browser has pending local edits. New edits upload automatically; another device receives them the next time it signs into that account.
+Live writes require a GitHub App and a Cloudflare Worker. Do not use a personal access token or an OAuth App with `public_repo`: that scope grants write access to every public repository the authorizing user can access.
 
-Existing saved words without level or Kapitel metadata are kept and assigned to A1, Kapitel 1.
+1. Register a **GitHub App**. Set its homepage and user authorization callback URL to `https://blutfluss.github.io/DeutschPractikum/`. Grant only **Contents: read and write**, install it only on `Blutfluss/DeutschPractikum`, and enable user authorization. The GitHub App's callback URL must match exactly.
+2. In `github-auth/wrangler.toml`, set `GITHUB_APP_CLIENT_ID` to the App's client ID. Keep `APP_ORIGIN` and `APP_REDIRECT_URI` matched to the published Pages site.
+3. From the `github-auth` directory, set the App client secret as a Cloudflare Worker secret with `npx wrangler secret put GITHUB_APP_CLIENT_SECRET`, then deploy with `npx wrangler deploy`. Never put the client secret or a write token in this repository.
+4. After the Worker is deployed, open **Shared list** in the game and enter its HTTPS `workers.dev` URL. Connect GitHub and authorize the App. Use the same GitHub account on other devices; sign in again after closing or reloading the page.
 
-GitHub Pages hosts the game files only. The optional sync sends vocabulary and grammar to the Supabase project you configure; it does not send that data to GitHub.
+The Worker exchanges the OAuth code using the secret stored server-side. The short-lived GitHub access and refresh tokens exist only in page memory, never in `localStorage`; reauthorization is required after a reload. The Worker accepts requests only from the Pages origin and uses PKCE and state validation. GitHub App installation scope limits writes to the selected repository. GitHub records the author of each public data commit.
+
+GitHub Pages hosts the app and public dataset. Without the GitHub App and Worker setup, the game still works with a browser-local copy, but edits will not be shared. Existing saved words without level or Kapitel metadata are kept and assigned to A1, Kapitel 1.
 
 The included GitHub Actions workflow publishes the site after changes reach `main`.
 

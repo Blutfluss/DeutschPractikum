@@ -1,0 +1,20 @@
+{
+  "words": [
+    { "id": "noun-hund", "category": "noun", "word": "Hund", "translation": "dog", "gender": "masculine", "article": "Der", "plural": "Hunde", "pluralArticle": "Die", "level": "A1", "chapter": 1 },
+    { "id": "noun-katze", "category": "noun", "word": "Katze", "translation": "cat", "gender": "feminine", "article": "Die", "plural": "Katzen", "pluralArticle": "Die", "level": "A1", "chapter": 1 },
+    { "id": "noun-buch", "category": "noun", "word": "Buch", "translation": "book", "gender": "neuter", "article": "Das", "plural": "Bücher", "pluralArticle": "Die", "level": "A1", "chapter": 1 },
+    { "id": "noun-maedchen", "category": "noun", "word": "Mädchen", "translation": "girl", "gender": "neuter", "article": "Das", "plural": "Mädchen", "pluralArticle": "Die", "level": "A1", "chapter": 1 },
+    { "id": "noun-berlin", "category": "noun", "word": "Berlin", "translation": "Berlin", "gender": "exception", "article": "-", "plural": "", "pluralArticle": "Die", "level": "A1", "chapter": 1 },
+    { "id": "verb-lernen", "category": "verb", "word": "lernen", "translation": "to learn", "level": "A1", "chapter": 1 },
+    { "id": "verb-spielen", "category": "verb", "word": "spielen", "translation": "to play", "level": "A1", "chapter": 1 },
+    { "id": "adjective-schoen", "category": "adjective", "word": "schön", "translation": "beautiful", "level": "A1", "chapter": 1 },
+    { "id": "adjective-klein", "category": "adjective", "word": "klein", "translation": "small", "level": "A1", "chapter": 1 },
+    { "id": "other-heute", "category": "other", "word": "heute", "translation": "today", "level": "A1", "chapter": 1 },
+    { "id": "other-aber", "category": "other", "word": "aber", "translation": "but", "level": "A1", "chapter": 1 }
+  ],
+  "grammar": [
+    { "id": "grammar-noun-capital", "title": "Nouns are always capitalized", "body": "In German, every noun starts with a capital letter: der Hund, die Stadt, das Buch." },
+    { "id": "grammar-plural-article", "title": "The plural article is always “die”", "body": "All German nouns use die in the plural, whatever their singular gender: der Hund → die Hunde." },
+    { "id": "grammar-verb-position", "title": "The verb takes second place", "body": "In a regular main clause, the conjugated verb is in position two: Heute lerne ich Deutsch." }
+  ]
+}
