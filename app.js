@@ -8,6 +8,7 @@
     { id: "adjective", label: "Adjektive" },
     { id: "other", label: "Andere Wörter" }
   ];
+  const LEVELS = ["A1", "A2"];
   const GENDERS = {
     masculine: { label: "Maskulin", article: "Der", className: "gender-masculine" },
     feminine: { label: "Feminin", article: "Die", className: "gender-feminine" },
@@ -17,17 +18,17 @@
   const ANSWERS = ["Der", "Die", "Das", "-"];
 
   const initialWords = [
-    { id: "noun-hund", category: "noun", word: "Hund", translation: "dog", gender: "masculine", article: "Der", plural: "Hunde", pluralArticle: "Die" },
-    { id: "noun-katze", category: "noun", word: "Katze", translation: "cat", gender: "feminine", article: "Die", plural: "Katzen", pluralArticle: "Die" },
-    { id: "noun-buch", category: "noun", word: "Buch", translation: "book", gender: "neuter", article: "Das", plural: "Bücher", pluralArticle: "Die" },
-    { id: "noun-maedchen", category: "noun", word: "Mädchen", translation: "girl", gender: "neuter", article: "Das", plural: "Mädchen", pluralArticle: "Die" },
-    { id: "noun-berlin", category: "noun", word: "Berlin", translation: "Berlin", gender: "exception", article: "-", plural: "", pluralArticle: "Die" },
-    { id: "verb-lernen", category: "verb", word: "lernen", translation: "to learn" },
-    { id: "verb-spielen", category: "verb", word: "spielen", translation: "to play" },
-    { id: "adjective-schoen", category: "adjective", word: "schön", translation: "beautiful" },
-    { id: "adjective-klein", category: "adjective", word: "klein", translation: "small" },
-    { id: "other-heute", category: "other", word: "heute", translation: "today" },
-    { id: "other-aber", category: "other", word: "aber", translation: "but" }
+    { id: "noun-hund", category: "noun", word: "Hund", translation: "dog", gender: "masculine", article: "Der", plural: "Hunde", pluralArticle: "Die", level: "A1", chapter: 1 },
+    { id: "noun-katze", category: "noun", word: "Katze", translation: "cat", gender: "feminine", article: "Die", plural: "Katzen", pluralArticle: "Die", level: "A1", chapter: 1 },
+    { id: "noun-buch", category: "noun", word: "Buch", translation: "book", gender: "neuter", article: "Das", plural: "Bücher", pluralArticle: "Die", level: "A1", chapter: 1 },
+    { id: "noun-maedchen", category: "noun", word: "Mädchen", translation: "girl", gender: "neuter", article: "Das", plural: "Mädchen", pluralArticle: "Die", level: "A1", chapter: 1 },
+    { id: "noun-berlin", category: "noun", word: "Berlin", translation: "Berlin", gender: "exception", article: "-", plural: "", pluralArticle: "Die", level: "A1", chapter: 1 },
+    { id: "verb-lernen", category: "verb", word: "lernen", translation: "to learn", level: "A1", chapter: 1 },
+    { id: "verb-spielen", category: "verb", word: "spielen", translation: "to play", level: "A1", chapter: 1 },
+    { id: "adjective-schoen", category: "adjective", word: "schön", translation: "beautiful", level: "A1", chapter: 1 },
+    { id: "adjective-klein", category: "adjective", word: "klein", translation: "small", level: "A1", chapter: 1 },
+    { id: "other-heute", category: "other", word: "heute", translation: "today", level: "A1", chapter: 1 },
+    { id: "other-aber", category: "other", word: "aber", translation: "but", level: "A1", chapter: 1 }
   ];
   const initialGrammar = [
     { id: "grammar-noun-capital", title: "Nouns are always capitalized", body: "In German, every noun starts with a capital letter: der Hund, die Stadt, das Buch." },
@@ -50,6 +51,10 @@
   let previousWordId = null;
   let answerLocked = false;
   let wordFilter = "all";
+  let levelFilter = "all";
+  let chapterFilter = "all";
+  let gameLevel = "A1";
+  let gameChapter = 1;
   let searchTerm = "";
   let grammarFilter = "";
 
@@ -62,12 +67,24 @@
     };
   }
 
+  function chaptersForLevel(level) {
+    return Array.from({ length: level === "A1" ? 16 : 1 }, (_, index) => index + 1);
+  }
+
+  function normalizeWord(word) {
+    const savedWord = word && typeof word === "object" ? word : {};
+    const level = LEVELS.includes(savedWord.level) ? savedWord.level : "A1";
+    const chapter = Number(savedWord.chapter);
+    const validChapter = Number.isInteger(chapter) && chaptersForLevel(level).includes(chapter);
+    return { ...savedWord, level, chapter: validChapter ? chapter : 1 };
+  }
+
   function normalizeData(saved) {
     const defaults = freshData();
     if (!saved || typeof saved !== "object") return defaults;
     return {
       profile: { ...defaults.profile, ...(saved.profile || {}) },
-      words: Array.isArray(saved.words) ? saved.words : defaults.words,
+      words: Array.isArray(saved.words) ? saved.words.map(normalizeWord) : defaults.words,
       grammar: Array.isArray(saved.grammar) ? saved.grammar : defaults.grammar,
       stats: { ...defaults.stats, ...(saved.stats || {}) }
     };
@@ -124,6 +141,32 @@
     return GENDERS[gender]?.className || GENDERS.exception.className;
   }
 
+  function levelOptions(selectedLevel) {
+    return LEVELS.map((level) => `<option value="${level}" ${selectedLevel === level ? "selected" : ""}>${level}</option>`).join("");
+  }
+
+  function chapterOptions(level, selectedChapter) {
+    return chaptersForLevel(level).map((chapter) => `<option value="${chapter}" ${Number(selectedChapter) === chapter ? "selected" : ""}>Kapitel ${chapter}</option>`).join("");
+  }
+
+  function populateChapterSelect(select, level, selectedChapter) {
+    if (!select) return;
+    select.innerHTML = chapterOptions(level, selectedChapter);
+    select.value = String(chaptersForLevel(level).includes(Number(selectedChapter)) ? Number(selectedChapter) : 1);
+  }
+
+  function countGameNouns(level = gameLevel, chapter = gameChapter) {
+    return data.words.filter((word) =>
+      word.category === "noun" && word.word && ANSWERS.includes(word.article) &&
+      word.level === level && Number(word.chapter) === Number(chapter)
+    ).length;
+  }
+
+  function updateGameWordCount() {
+    const count = document.querySelector("#game-word-count");
+    if (count) count.textContent = `${countGameNouns()} words for ${gameLevel} · Kapitel ${gameChapter}`;
+  }
+
   function setView(view) {
     activeView = view;
     document.querySelectorAll(".nav-link").forEach((button) => {
@@ -146,7 +189,6 @@
 
   function renderHome() {
     const accuracy = data.stats.answered ? Math.round((data.stats.correct / data.stats.answered) * 100) : 0;
-    const nounCount = data.words.filter((word) => word.category === "noun").length;
     main.innerHTML = `
       <div class="page-heading">
         <div><p class="eyebrow">YOUR GERMAN JOURNEY</p><h1>Guten Tag, ${escapeHtml(data.profile.nickname || "Learner")}!</h1><p>Ready to grow your German, one word at a time?</p></div>
@@ -163,13 +205,22 @@
       <div class="section-heading"><div><h2>Choose your practice</h2><p>Your progress is saved only in this browser. Another browser starts a new player.</p></div></div>
       <section class="surface game-option">
         <div class="game-icon" aria-hidden="true">✦</div>
-        <div class="game-copy"><h3>Find the gender</h3><p>Choose the right article for a random noun · ${nounCount} words</p></div>
+        <div class="game-copy"><h3>Find the gender</h3><p id="game-word-count">${countGameNouns()} words for ${gameLevel} · Kapitel ${gameChapter}</p></div>
+        <div class="game-selectors">
+          <label class="sr-only" for="game-level">CEFR level</label>
+          <select id="game-level" aria-label="Practice level">${levelOptions(gameLevel)}</select>
+          <label class="sr-only" for="game-chapter">Kapitel</label>
+          <select id="game-chapter" aria-label="Practice Kapitel">${chapterOptions(gameLevel, gameChapter)}</select>
+        </div>
         <button type="button" class="button button-primary" data-action="start-game">Start <span aria-hidden="true">→</span></button>
       </section>`;
   }
 
   function getNouns() {
-    return data.words.filter((word) => word.category === "noun" && word.word && ANSWERS.includes(word.article));
+    return data.words.filter((word) =>
+      word.category === "noun" && word.word && ANSWERS.includes(word.article) &&
+      word.level === gameLevel && Number(word.chapter) === Number(gameChapter)
+    );
   }
 
   function chooseWord() {
@@ -186,8 +237,8 @@
     const word = data.words.find((item) => item.id === currentWordId);
     if (!word) {
       main.innerHTML = `
-        <div class="page-heading"><div><p class="eyebrow">PRACTICE</p><h1>Find the gender</h1><p>Choose the correct article for each noun.</p></div></div>
-        <section class="surface empty-state"><h2>Let’s add some nouns first.</h2><p>The gender game needs at least one noun with an article or no-article exception.<br>Add your own words in the Edit words section.</p><button class="button button-primary" type="button" data-action="go-edit">Add words</button></section>`;
+        <div class="page-heading"><div><p class="eyebrow">PRACTICE · ${gameLevel} · KAPITEL ${gameChapter}</p><h1>Find the gender</h1><p>Choose the correct article for each noun.</p></div></div>
+        <section class="surface empty-state"><h2>No nouns in ${gameLevel} · Kapitel ${gameChapter} yet.</h2><p>Add nouns for this level and Kapitel in the Edit words section to start practicing.</p><button class="button button-primary" type="button" data-action="go-edit">Add words</button></section>`;
       return;
     }
     const gender = GENDERS[word.gender] || GENDERS.exception;
@@ -197,7 +248,7 @@
       ? `<p class="feedback-line ${data.lastAnswerCorrect ? "correct" : "incorrect"}">${data.lastAnswerCorrect ? "Richtig! Well done." : `Not quite — the answer is ${escapeHtml(word.article)}.`}</p>`
       : `<p class="feedback-line">Choose the right article to reveal the word’s color.</p>`;
     main.innerHTML = `
-      <div class="page-heading"><div><p class="eyebrow">PRACTICE · ROUND ${gameRound}</p><h1>Find the gender</h1><p>Which article belongs with this noun?</p></div><button type="button" class="button button-quiet button-small" data-action="home">← Back to Start</button></div>
+      <div class="page-heading"><div><p class="eyebrow">PRACTICE · ${gameLevel} · KAPITEL ${gameChapter} · ROUND ${gameRound}</p><h1>Find the gender</h1><p>Which article belongs with this noun?</p></div><button type="button" class="button button-quiet button-small" data-action="home">← Back to Start</button></div>
       <section class="surface game-panel">
         <div class="game-topline"><h2>Pick the right article</h2><span class="round-count">Round ${gameRound}</span></div>
         <div class="word-card ${wordClass}" aria-live="polite">
@@ -221,12 +272,16 @@
     const word = data.words.find((item) => item.id === editingWordId) || null;
     const category = word?.category || "noun";
     const categoryOptions = CATEGORIES.map((item) => `<option value="${item.id}" ${category === item.id ? "selected" : ""}>${item.label}</option>`).join("");
+    const selectedLevel = word?.level || "A1";
+    const selectedChapter = word?.chapter || 1;
     const selectedGender = word?.gender || "masculine";
     const selectedArticle = word?.article || GENDERS[selectedGender].article;
     const filteredWords = data.words.filter((item) => {
       const matchesCategory = wordFilter === "all" || item.category === wordFilter;
+      const matchesLevel = levelFilter === "all" || item.level === levelFilter;
+      const matchesChapter = chapterFilter === "all" || Number(item.chapter) === Number(chapterFilter);
       const matchesSearch = `${item.word} ${item.translation || ""}`.toLowerCase().includes(searchTerm.toLowerCase());
-      return matchesCategory && matchesSearch;
+      return matchesCategory && matchesLevel && matchesChapter && matchesSearch;
     });
     main.innerHTML = `
       <div class="page-heading"><div><p class="eyebrow">YOUR PERSONAL DICTIONARY</p><h1>Edit words</h1><p>Add, update, and organize the words you want to practice.</p></div></div>
@@ -234,6 +289,10 @@
         <form class="surface form-card" id="word-form">
           <h2>${word ? "Edit word" : "Add a new word"}</h2>
           <div class="form-field"><label for="word-category">Word type</label><select id="word-category" name="category">${categoryOptions}</select></div>
+          <div class="form-row">
+            <div class="form-field"><label for="word-level">CEFR level</label><select id="word-level" name="level">${levelOptions(selectedLevel)}</select></div>
+            <div class="form-field"><label for="word-chapter">Kapitel</label><select id="word-chapter" name="chapter">${chapterOptions(selectedLevel, selectedChapter)}</select></div>
+          </div>
           <div class="form-field"><label for="word-text">German word</label><input id="word-text" name="word" maxlength="80" required value="${escapeHtml(word?.word || "")}" placeholder="e.g. Apfel"></div>
           <div class="form-field"><label for="word-translation">Meaning <span class="muted">(optional)</span></label><input id="word-translation" name="translation" maxlength="100" value="${escapeHtml(word?.translation || "")}" placeholder="e.g. apple"></div>
           <div id="noun-fields" ${category !== "noun" ? "hidden" : ""}>
@@ -256,16 +315,17 @@
             <button class="category-tab ${wordFilter === "all" ? "active" : ""}" type="button" data-filter="all">All</button>
             ${CATEGORIES.map((item) => `<button class="category-tab ${wordFilter === item.id ? "active" : ""}" type="button" data-filter="${item.id}">${item.label}</button>`).join("")}
           </div>
-          <div class="word-toolbar"><input id="word-search" type="search" placeholder="Search words…" value="${escapeHtml(searchTerm)}" aria-label="Search words"><select id="word-type-filter" aria-label="Filter word type"><option value="all" ${wordFilter === "all" ? "selected" : ""}>All types</option>${CATEGORIES.map((item) => `<option value="${item.id}" ${wordFilter === item.id ? "selected" : ""}>${item.label}</option>`).join("")}</select></div>
+          <div class="word-toolbar"><input id="word-search" type="search" placeholder="Search words…" value="${escapeHtml(searchTerm)}" aria-label="Search words"><select id="word-type-filter" aria-label="Filter word type"><option value="all" ${wordFilter === "all" ? "selected" : ""}>All types</option>${CATEGORIES.map((item) => `<option value="${item.id}" ${wordFilter === item.id ? "selected" : ""}>${item.label}</option>`).join("")}</select><select id="word-level-filter" aria-label="Filter CEFR level"><option value="all" ${levelFilter === "all" ? "selected" : ""}>All levels</option>${levelOptions(levelFilter)}</select><select id="word-chapter-filter" aria-label="Filter Kapitel"><option value="all" ${chapterFilter === "all" ? "selected" : ""}>All Kapitel</option>${chapterOptions(levelFilter === "A2" ? "A2" : "A1", chapterFilter)}</select></div>
           <div class="word-list">${filteredWords.length ? filteredWords.map(renderWordRow).join("") : '<p class="muted" style="font-size:12px">No words found. Try another search or add one.</p>'}</div>
         </section>
       </div>`;
   }
 
   function renderWordRow(word) {
-    const detail = word.category === "noun"
+    const details = word.category === "noun"
       ? `${word.article || "—"} · ${GENDERS[word.gender]?.label || "Ohne Artikel"}${word.plural ? ` · Pl. ${word.pluralArticle || "Die"} ${word.plural}` : ""}${word.translation ? ` · ${word.translation}` : ""}`
       : `${categoryLabel(word.category)}${word.translation ? ` · ${word.translation}` : ""}`;
+    const detail = `${word.level} · Kapitel ${word.chapter} · ${details}`;
     return `<article class="word-row"><span class="word-dot ${word.category === "noun" ? genderClass(word.gender) : ""}" aria-hidden="true"></span><div class="word-row-copy"><div class="word-row-title">${escapeHtml(word.category === "noun" ? `${word.article} ${word.word}` : word.word)}</div><div class="word-row-detail">${escapeHtml(detail)}</div></div><div class="row-actions"><button type="button" class="icon-button" data-action="edit-word" data-id="${escapeHtml(word.id)}" aria-label="Edit ${escapeHtml(word.word)}">Edit</button><button type="button" class="icon-button delete" data-action="delete-word" data-id="${escapeHtml(word.id)}" aria-label="Delete ${escapeHtml(word.word)}">Delete</button></div></article>`;
   }
 
@@ -398,6 +458,9 @@
   main.addEventListener("change", (event) => {
     if (event.target.id === "word-category") {
       document.querySelector("#noun-fields").hidden = event.target.value !== "noun";
+    } else if (event.target.id === "word-level") {
+      const chapter = document.querySelector("#word-chapter");
+      populateChapterSelect(chapter, event.target.value, chapter.value);
     } else if (event.target.id === "word-gender") {
       updateArticleFromGender();
     } else if (event.target.id === "word-article") {
@@ -405,6 +468,21 @@
     } else if (event.target.id === "word-type-filter") {
       wordFilter = event.target.value;
       renderEditor();
+    } else if (event.target.id === "word-level-filter") {
+      levelFilter = event.target.value;
+      if (levelFilter === "A2" && chapterFilter !== "all" && Number(chapterFilter) !== 1) chapterFilter = "all";
+      renderEditor();
+    } else if (event.target.id === "word-chapter-filter") {
+      chapterFilter = event.target.value;
+      renderEditor();
+    } else if (event.target.id === "game-level") {
+      gameLevel = event.target.value;
+      gameChapter = 1;
+      populateChapterSelect(document.querySelector("#game-chapter"), gameLevel, gameChapter);
+      updateGameWordCount();
+    } else if (event.target.id === "game-chapter") {
+      gameChapter = Number(event.target.value);
+      updateGameWordCount();
     }
   });
 
@@ -419,12 +497,14 @@
         error.textContent = "Enter a German word.";
         return;
       }
-      const entry = {
+      const entry = normalizeWord({
         id: editingWordId || makeId("word"),
         category,
         word: wordText,
-        translation: String(form.get("translation") || "").trim()
-      };
+        translation: String(form.get("translation") || "").trim(),
+        level: String(form.get("level") || "A1"),
+        chapter: Number(form.get("chapter")) || 1
+      });
       if (category === "noun") {
         const article = String(form.get("article") || "Der");
         const genderMatch = Object.entries(GENDERS).find(([, value]) => value.article === article);
