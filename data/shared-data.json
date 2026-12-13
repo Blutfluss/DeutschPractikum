@@ -1,18 +1,6 @@
 {
   "words": [
     {
-      "id": "noun-hund",
-      "category": "noun",
-      "word": "Hund",
-      "translation": "dog",
-      "gender": "masculine",
-      "article": "Der",
-      "plural": "Hunde",
-      "pluralArticle": "Die",
-      "level": "A1",
-      "chapter": 1
-    },
-    {
       "id": "noun-katze",
       "category": "noun",
       "word": "Katze",
