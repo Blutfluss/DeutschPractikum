@@ -2,9 +2,11 @@
   "use strict";
 
   const STORAGE_KEY = "wortgarten.browser-data.v1";
-  const SUPABASE_CONFIG_KEY = "wortgarten.supabase-config.v1";
-  const SUPABASE_SESSION_KEY = "wortgarten.supabase-session.v1";
-  const SUPABASE_SYNC_STATE_KEY = "wortgarten.supabase-sync-state.v1";
+  const GITHUB_SETTINGS_KEY = "wortgarten.github-settings.v1";
+  const GITHUB_SYNC_STATE_KEY = "wortgarten.github-sync-state.v1";
+  const GITHUB_REPOSITORY = "Blutfluss/DeutschPractikum";
+  const SHARED_DATA_PATH = "data/shared-data.json";
+  const GITHUB_API_BASE = `https://api.github.com/repos/${GITHUB_REPOSITORY}`;
   const CATEGORIES = [
     { id: "noun", label: "Nomen" },
     { id: "verb", label: "Verben" },
@@ -41,16 +43,19 @@
 
   const main = document.querySelector("#main-content");
   const dialog = document.querySelector("#nickname-dialog");
-  const cloudDialog = document.querySelector("#cloud-sync-dialog");
+  const githubDialog = document.querySelector("#github-sharing-dialog");
   const nicknameForm = document.querySelector("#nickname-form");
   const nicknameInput = document.querySelector("#nickname-input");
   const nicknameError = document.querySelector("#nickname-error");
-  const cloudSyncForm = document.querySelector("#cloud-sync-form");
-  const cloudSyncError = document.querySelector("#cloud-sync-error");
+  const githubSharingForm = document.querySelector("#github-sharing-form");
+  const githubSharingError = document.querySelector("#github-sharing-error");
   const toast = document.querySelector("#toast");
   let toastTimer;
-  let cloudSaveTimer;
-  let cloudSyncQueue = Promise.resolve();
+  let githubSaveTimer;
+  let githubSaveQueue = Promise.resolve();
+  let githubAccessToken = null;
+  let githubRefreshToken = null;
+  let githubTokenExpiresAt = 0;
   let activeView = "home";
   let editingWordId = null;
   let editingGrammarId = null;
@@ -112,7 +117,7 @@
       const value = JSON.parse(localStorage.getItem(key));
       return value && typeof value === "object" ? value : null;
     } catch (error) {
-      console.warn("Could not read saved Wortgarten sync settings.", error);
+      console.warn("Could not read saved Wortgarten settings.", error);
       return null;
     }
   }
@@ -125,103 +130,35 @@
       return false;
     }
   })();
-  let supabaseConfig = readStoredObject(SUPABASE_CONFIG_KEY);
-  let cloudSession = readStoredObject(SUPABASE_SESSION_KEY);
-  let cloudSyncState = readStoredObject(SUPABASE_SYNC_STATE_KEY) || { userId: null, pending: false };
+  const githubSettings = readStoredObject(GITHUB_SETTINGS_KEY) || { workerUrl: "" };
+  const savedGithubState = readStoredObject(GITHUB_SYNC_STATE_KEY);
+  const githubSyncState = {
+    initialized: Boolean(savedGithubState?.initialized),
+    pending: Boolean(savedGithubState?.pending),
+    baseData: savedGithubState?.baseData || null,
+    deletedWordIds: Array.isArray(savedGithubState?.deletedWordIds) ? savedGithubState.deletedWordIds : [],
+    deletedGrammarIds: Array.isArray(savedGithubState?.deletedGrammarIds) ? savedGithubState.deletedGrammarIds : []
+  };
   let localRevision = 0;
-
   let data = loadData();
 
-  function setCloudStatus(message) {
-    const status = document.querySelector("#cloud-sync-status");
+  for (const key of ["wortgarten.supabase-config.v1", "wortgarten.supabase-session.v1", "wortgarten.supabase-sync-state.v1"]) {
+    try {
+      localStorage.removeItem(key);
+    } catch (error) {
+      console.warn("Could not remove obsolete cloud credentials.", error);
+    }
+  }
+
+  if (!githubSyncState.initialized && hadSavedData) githubSyncState.pending = true;
+
+  function setGithubStatus(message) {
+    const status = document.querySelector("#github-sync-status");
     if (status) status.textContent = message;
   }
 
-  function cloudErrorMessage(error) {
-    return error instanceof Error ? error.message : "An unexpected sync error occurred.";
-  }
-
-  function validateSupabaseConfig(url, anonKey) {
-    let parsedUrl;
-    try {
-      parsedUrl = new URL(url.trim());
-    } catch {
-      throw new Error("Enter a valid Supabase project URL.");
-    }
-    if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsedUrl.hostname))) {
-      throw new Error("The project URL must use HTTPS.");
-    }
-    if (!anonKey.trim()) throw new Error("Enter your Supabase anon/public key.");
-    return { url: parsedUrl.origin, anonKey: anonKey.trim() };
-  }
-
-  async function supabaseRequest(path, { method = "GET", body, accessToken } = {}) {
-    if (!supabaseConfig?.url || !supabaseConfig?.anonKey) {
-      throw new Error("Add your Supabase project URL and anon/public key first.");
-    }
-    let response;
-    try {
-      response = await fetch(`${supabaseConfig.url}${path}`, {
-        method,
-        headers: {
-          apikey: supabaseConfig.anonKey,
-          Authorization: `Bearer ${accessToken || supabaseConfig.anonKey}`,
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-          ...(method === "POST" && path.startsWith("/rest/v1/") ? { Prefer: "resolution=merge-duplicates,return=minimal" } : {})
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) })
-      });
-    } catch {
-      throw new Error("Could not reach Supabase. Check the project URL and your connection.");
-    }
-    const responseText = await response.text();
-    let result = null;
-    if (responseText) {
-      try {
-        result = JSON.parse(responseText);
-      } catch {
-        throw new Error("Supabase returned an unreadable response.");
-      }
-    }
-    if (!response.ok) {
-      const message = result?.msg || result?.message || result?.error_description || result?.error;
-      throw new Error(typeof message === "string" ? message : `Supabase request failed (${response.status}).`);
-    }
-    return result;
-  }
-
-  function saveCloudSession(session) {
-    cloudSession = session;
-    try {
-      if (session) localStorage.setItem(SUPABASE_SESSION_KEY, JSON.stringify(session));
-      else localStorage.removeItem(SUPABASE_SESSION_KEY);
-    } catch (error) {
-      console.error("Could not save the Supabase session in this browser.", error);
-      throw new Error("Signed in, but this browser could not save the session. Cloud sync may not persist after closing it.");
-    }
-  }
-
-  async function validCloudSession() {
-    if (!cloudSession?.access_token || !cloudSession?.refresh_token) return null;
-    if (Number(cloudSession.expires_at) > Date.now() + 30_000) return cloudSession;
-    const refreshed = await supabaseRequest("/auth/v1/token?grant_type=refresh_token", {
-      method: "POST",
-      body: { refresh_token: cloudSession.refresh_token }
-    });
-    const session = {
-      ...refreshed,
-      expires_at: Date.now() + Number(refreshed.expires_in || 3600) * 1000
-    };
-    saveCloudSession(session);
-    return session;
-  }
-
-  function mergeById(localEntries, remoteEntries) {
-    const merged = new Map((localEntries || []).map((entry) => [entry.id, entry]));
-    (remoteEntries || []).forEach((entry) => {
-      if (!merged.has(entry.id)) merged.set(entry.id, entry);
-    });
-    return Array.from(merged.values());
+  function githubErrorMessage(error) {
+    return error instanceof Error ? error.message : "An unexpected GitHub error occurred.";
   }
 
   function persistLocalData() {
@@ -235,104 +172,390 @@
     }
   }
 
-  function persistCloudSyncState() {
+  function persistGithubSyncState() {
     try {
-      localStorage.setItem(SUPABASE_SYNC_STATE_KEY, JSON.stringify(cloudSyncState));
+      localStorage.setItem(GITHUB_SYNC_STATE_KEY, JSON.stringify(githubSyncState));
     } catch (error) {
-      console.error("Could not save Wortgarten sync state in this browser.", error);
+      console.error("Could not save the shared-list sync state.", error);
     }
   }
 
-  async function readCloudData(session) {
-    const rows = await supabaseRequest(
-      `/rest/v1/wortgarten_data?select=data&user_id=eq.${encodeURIComponent(session.user.id)}&limit=1`,
-      { accessToken: session.access_token }
-    );
-    return Array.isArray(rows) && rows.length ? rows[0].data : null;
+  function sharedDataFrom(source) {
+    return {
+      words: Array.isArray(source?.words) ? source.words.map(normalizeWord) : [],
+      grammar: Array.isArray(source?.grammar)
+        ? source.grammar.filter((rule) => rule && typeof rule.id === "string" && typeof rule.title === "string" && typeof rule.body === "string")
+        : []
+    };
   }
 
-  async function uploadCloudData() {
-    const session = await validCloudSession();
-    if (!session) {
-      setCloudStatus("Local only");
+  function currentSharedData() {
+    return { words: data.words, grammar: data.grammar };
+  }
+
+  function sameValue(left, right) {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
+
+  function mergeInitialEntries(localEntries, remoteEntries) {
+    const merged = new Map((remoteEntries || []).map((entry) => [entry.id, entry]));
+    (localEntries || []).forEach((entry) => merged.set(entry.id, entry));
+    return Array.from(merged.values());
+  }
+
+  function mergeChangedEntries(baseEntries, localEntries, remoteEntries, deletedIds) {
+    const base = new Map((baseEntries || []).map((entry) => [entry.id, entry]));
+    const merged = new Map((remoteEntries || []).map((entry) => [entry.id, entry]));
+    (localEntries || []).forEach((entry) => {
+      if (!base.has(entry.id) || !sameValue(base.get(entry.id), entry)) merged.set(entry.id, entry);
+    });
+    (deletedIds || []).forEach((id) => merged.delete(id));
+    return Array.from(merged.values());
+  }
+
+  function mergeSharedData(remoteData, baseData = githubSyncState.baseData) {
+    const local = currentSharedData();
+    const merged = baseData
+      ? {
+          words: mergeChangedEntries(baseData.words, local.words, remoteData.words, githubSyncState.deletedWordIds),
+          grammar: mergeChangedEntries(baseData.grammar, local.grammar, remoteData.grammar, githubSyncState.deletedGrammarIds)
+        }
+      : {
+          words: mergeInitialEntries(local.words, remoteData.words),
+          grammar: mergeInitialEntries(local.grammar, remoteData.grammar)
+        };
+    return sharedDataFrom(merged);
+  }
+
+  function applySharedData(sharedData) {
+    data.words = sharedData.words;
+    data.grammar = sharedData.grammar;
+  }
+
+  function encodeBase64Utf8(value) {
+    const bytes = new TextEncoder().encode(value);
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return btoa(binary);
+  }
+
+  function decodeBase64Utf8(value) {
+    const binary = atob(value.replace(/\s/g, ""));
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+
+  async function githubApi(path, { method = "GET", body, token } = {}) {
+    const response = await fetch(`${GITHUB_API_BASE}${path}`, {
+      method,
+      headers: {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" })
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      cache: "no-store"
+    });
+    const responseText = await response.text();
+    let result = null;
+    if (responseText) {
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        throw new Error("GitHub returned an unreadable response.");
+      }
+    }
+    if (!response.ok) {
+      const error = new Error(result?.message || `GitHub request failed (${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
+    return result;
+  }
+
+  async function readPublishedDataset() {
+    const response = await fetch(new URL(SHARED_DATA_PATH, document.baseURI), { cache: "no-store" });
+    if (!response.ok) throw new Error(`Could not load the public list (${response.status}).`);
+    return sharedDataFrom(await response.json());
+  }
+
+  async function readGitHubDataset(token) {
+    const file = await githubApi(`/contents/${SHARED_DATA_PATH}?ref=main`, { token });
+    if (file.encoding !== "base64" || typeof file.content !== "string") {
+      throw new Error("The shared list file has an unsupported format.");
+    }
+    return { data: sharedDataFrom(JSON.parse(decodeBase64Utf8(file.content))), sha: file.sha };
+  }
+
+  function saveData(syncSharedData = true) {
+    if (syncSharedData) {
+      localRevision += 1;
+      githubSyncState.pending = true;
+      persistGithubSyncState();
+    }
+    persistLocalData();
+    if (syncSharedData) scheduleGithubSave();
+  }
+
+  async function loadSharedDataset() {
+    try {
+      const remote = await readPublishedDataset();
+      const shouldMigrateLocal = !githubSyncState.initialized && hadSavedData;
+      const hadPendingChanges = githubSyncState.pending || shouldMigrateLocal;
+      if (hadPendingChanges) {
+        const merged = mergeSharedData(remote, shouldMigrateLocal ? null : githubSyncState.baseData);
+        applySharedData(merged);
+        githubSyncState.pending = !sameValue(merged, remote) ||
+          githubSyncState.deletedWordIds.length > 0 ||
+          githubSyncState.deletedGrammarIds.length > 0;
+      } else {
+        applySharedData(remote);
+      }
+      githubSyncState.baseData = remote;
+      githubSyncState.initialized = true;
+      persistGithubSyncState();
+      persistLocalData();
+      render();
+      setGithubStatus(githubSyncState.pending ? "Local edits · connect to publish" : "Public list loaded");
+      if (githubSyncState.pending && githubAccessToken) scheduleGithubSave();
+    } catch (error) {
+      setGithubStatus("Using local copy");
+      console.warn("Could not load the public Wortgarten list.", error);
+    }
+  }
+
+  async function githubWorkerRequest(path, body) {
+    if (!githubSettings.workerUrl) throw new Error("Enter the Cloudflare Worker URL first.");
+    let workerUrl;
+    try {
+      workerUrl = new URL(githubSettings.workerUrl);
+    } catch {
+      throw new Error("The saved Cloudflare Worker URL is invalid.");
+    }
+    if (workerUrl.protocol !== "https:" || workerUrl.username || workerUrl.password || workerUrl.pathname !== "/") {
+      throw new Error("The saved Cloudflare Worker URL must be an HTTPS origin.");
+    }
+    const response = await fetch(`${workerUrl.origin}${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      cache: "no-store"
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || `Authorization service failed (${response.status}).`);
+    return result;
+  }
+
+  function randomBase64Url(bytes) {
+    const value = crypto.getRandomValues(new Uint8Array(bytes));
+    return encodeBase64Url(value);
+  }
+
+  function encodeBase64Url(bytes) {
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function githubRedirectUri() {
+    return `${window.location.origin}${window.location.pathname}`;
+  }
+
+  async function startGithubAuthorization() {
+    githubSharingError.textContent = "";
+    if (!githubSharingForm.reportValidity()) return;
+    const workerUrl = document.querySelector("#github-worker-url").value.trim().replace(/\/+$/, "");
+    let parsedWorkerUrl;
+    try {
+      parsedWorkerUrl = new URL(workerUrl);
+    } catch {
+      githubSharingError.textContent = "Enter a valid Cloudflare Worker URL.";
       return;
     }
-    setCloudStatus("Syncing…");
-    const revision = localRevision;
-    await supabaseRequest("/rest/v1/wortgarten_data?on_conflict=user_id", {
-      method: "POST",
-      accessToken: session.access_token,
-      body: {
-        user_id: session.user.id,
-        data: { words: data.words, grammar: data.grammar },
-        updated_at: new Date().toISOString()
+    if (
+      parsedWorkerUrl.protocol !== "https:" ||
+      parsedWorkerUrl.username ||
+      parsedWorkerUrl.password ||
+      parsedWorkerUrl.pathname !== "/" ||
+      parsedWorkerUrl.search ||
+      parsedWorkerUrl.hash
+    ) {
+      githubSharingError.textContent = "Enter the HTTPS origin of your Cloudflare Worker.";
+      return;
+    }
+    githubSettings.workerUrl = parsedWorkerUrl.origin;
+    try {
+      localStorage.setItem(GITHUB_SETTINGS_KEY, JSON.stringify(githubSettings));
+      setGithubStatus("Connecting to GitHub…");
+      const workerConfig = await githubWorkerRequest("/config");
+      if (!workerConfig?.clientId || workerConfig.redirectUri !== githubRedirectUri()) {
+        throw new Error("The Worker GitHub App settings do not match this site’s callback URL.");
       }
-    });
-    cloudSyncState = { userId: session.user.id, pending: revision !== localRevision };
-    persistCloudSyncState();
-    if (cloudSyncState.pending) scheduleCloudSave();
-    else setCloudStatus("Saved to cloud");
+      const state = randomBase64Url(32);
+      const verifier = randomBase64Url(32);
+      const challenge = encodeBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+      sessionStorage.setItem("wortgarten.github-oauth-state.v1", state);
+      sessionStorage.setItem("wortgarten.github-oauth-verifier.v1", verifier);
+      const authorizationUrl = new URL("https://github.com/login/oauth/authorize");
+      authorizationUrl.searchParams.set("client_id", workerConfig.clientId);
+      authorizationUrl.searchParams.set("redirect_uri", workerConfig.redirectUri);
+      authorizationUrl.searchParams.set("state", state);
+      authorizationUrl.searchParams.set("code_challenge", challenge);
+      authorizationUrl.searchParams.set("code_challenge_method", "S256");
+      authorizationUrl.searchParams.set("scope", "offline_access");
+      window.location.assign(authorizationUrl);
+    } catch (error) {
+      githubSharingError.textContent = githubErrorMessage(error);
+      setGithubStatus("Local edits only");
+    }
   }
 
-  async function initializeCloudSync() {
-    if (!cloudSession?.access_token || !supabaseConfig?.url || !supabaseConfig?.anonKey) {
-      setCloudStatus("Local only");
-      return false;
+  async function refreshGithubToken() {
+    if (!githubAccessToken || !githubRefreshToken) throw new Error("Reconnect GitHub to publish your local edits.");
+    if (githubTokenExpiresAt > Date.now() + 30_000) return;
+    const refreshed = await githubWorkerRequest("/oauth/token", {
+      grant_type: "refresh_token",
+      refresh_token: githubRefreshToken
+    });
+    if (!refreshed?.access_token) throw new Error("GitHub authorization expired. Reconnect to publish your local edits.");
+    githubAccessToken = refreshed.access_token;
+    githubRefreshToken = refreshed.refresh_token || githubRefreshToken;
+    githubTokenExpiresAt = Date.now() + Number(refreshed.expires_in || 28800) * 1000;
+  }
+
+  async function handleGithubCallback() {
+    const parameters = new URLSearchParams(window.location.search);
+    const code = parameters.get("code");
+    if (!code && !parameters.has("error")) return;
+    const state = parameters.get("state");
+    const expectedState = sessionStorage.getItem("wortgarten.github-oauth-state.v1");
+    const verifier = sessionStorage.getItem("wortgarten.github-oauth-verifier.v1");
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+    sessionStorage.removeItem("wortgarten.github-oauth-state.v1");
+    sessionStorage.removeItem("wortgarten.github-oauth-verifier.v1");
+    if (parameters.has("error")) {
+      setGithubStatus("Local edits only");
+      showToast("GitHub authorization was not completed.");
+      return;
+    }
+    if (!code || !state || state !== expectedState || !verifier) {
+      setGithubStatus("Local edits only");
+      showToast("GitHub sign-in could not be verified. Connect again.");
+      return;
     }
     try {
-      setCloudStatus("Syncing…");
-      const session = await validCloudSession();
-      if (!session) {
-        setCloudStatus("Local only");
-        return false;
-      }
-      const remote = await readCloudData(session);
-      if (remote && Array.isArray(remote.words) && Array.isArray(remote.grammar)) {
-        const mergeLocal = cloudSyncState.pending || (
-          cloudSyncState.userId !== session.user.id && (hadSavedData || localRevision > 0)
-        );
-        if (mergeLocal) {
-          data.words = mergeById(data.words, remote.words);
-          data.grammar = mergeById(data.grammar, remote.grammar);
-        } else {
-          data.words = remote.words.map(normalizeWord);
-          data.grammar = remote.grammar;
-        }
-      }
-      persistLocalData();
-      await uploadCloudData();
-      render();
-      return true;
+      setGithubStatus("Finishing GitHub sign-in…");
+      const workerConfig = await githubWorkerRequest("/config");
+      const session = await githubWorkerRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        code,
+        code_verifier: verifier,
+        redirect_uri: workerConfig.redirectUri
+      });
+      if (!session?.access_token) throw new Error("GitHub did not return an access token.");
+      githubAccessToken = session.access_token;
+      githubRefreshToken = session.refresh_token || null;
+      githubTokenExpiresAt = Date.now() + Number(session.expires_in || 28800) * 1000;
+      document.querySelector("#github-account-state").textContent = "Connected to GitHub for this browser session. Your edits will be public.";
+      await publishSharedDataset();
+      if (githubDialog.open) githubDialog.close();
+      showToast("Connected to GitHub.");
     } catch (error) {
-      setCloudStatus("Saved locally · sync failed");
-      showToast(`Saved locally; cloud sync failed: ${cloudErrorMessage(error)}`);
-      return false;
+      setGithubStatus("Local edits only");
+      showToast(`GitHub sign-in failed: ${githubErrorMessage(error)}`);
     }
   }
 
-  function scheduleCloudSave() {
-    if (!cloudSession?.access_token) return;
-    setCloudStatus("Saved locally · syncing…");
-    clearTimeout(cloudSaveTimer);
-    cloudSaveTimer = setTimeout(() => {
-      cloudSyncQueue = cloudSyncQueue
+  async function publishSharedDataset() {
+    await refreshGithubToken();
+    setGithubStatus("Publishing public edits…");
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const revision = localRevision;
+      const latest = await readGitHubDataset(githubAccessToken);
+      const needsPublish = githubSyncState.pending ||
+        githubSyncState.deletedWordIds.length > 0 ||
+        githubSyncState.deletedGrammarIds.length > 0;
+      const merged = needsPublish ? mergeSharedData(latest.data, githubSyncState.baseData) : latest.data;
+      if (revision !== localRevision) continue;
+      const hasDeletions = githubSyncState.deletedWordIds.length > 0 || githubSyncState.deletedGrammarIds.length > 0;
+      if (sameValue(merged, latest.data) && !hasDeletions) {
+        githubSyncState.baseData = latest.data;
+        githubSyncState.pending = false;
+        persistGithubSyncState();
+        applySharedData(latest.data);
+        persistLocalData();
+        setGithubStatus("Public list is up to date");
+        return;
+      }
+      try {
+        await githubApi(`/contents/${SHARED_DATA_PATH}`, {
+          method: "PUT",
+          token: githubAccessToken,
+          body: {
+            message: "Update shared vocabulary and grammar",
+            sha: latest.sha,
+            content: encodeBase64Utf8(`${JSON.stringify(merged, null, 2)}\n`)
+          }
+        });
+        githubSyncState.baseData = merged;
+        githubSyncState.deletedWordIds = [];
+        githubSyncState.deletedGrammarIds = [];
+        githubSyncState.pending = revision !== localRevision;
+        if (revision === localRevision) applySharedData(merged);
+        persistGithubSyncState();
+        persistLocalData();
+        setGithubStatus(githubSyncState.pending ? "More local edits · publishing…" : "Saved publicly");
+        if (githubSyncState.pending) scheduleGithubSave();
+        return;
+      } catch (error) {
+        if (error.status === 409 && attempt < 2) continue;
+        throw error;
+      }
+    }
+    throw new Error("The public list changed repeatedly. Try publishing again.");
+  }
+
+  function scheduleGithubSave() {
+    if (!githubSyncState.pending) return;
+    if (!githubAccessToken) {
+      setGithubStatus("Saved locally · connect to publish");
+      return;
+    }
+    setGithubStatus("Saved locally · publishing…");
+    clearTimeout(githubSaveTimer);
+    githubSaveTimer = setTimeout(() => {
+      githubSaveQueue = githubSaveQueue
         .catch(() => {})
-        .then(uploadCloudData)
+        .then(publishSharedDataset)
         .catch((error) => {
-          setCloudStatus("Saved locally · sync failed");
-          showToast(`Saved locally; cloud sync failed: ${cloudErrorMessage(error)}`);
+          setGithubStatus("Saved locally · publish failed");
+          showToast(`Saved locally; publishing failed: ${githubErrorMessage(error)}`);
         });
     }, 350);
   }
 
-  function saveData(syncVocabulary = true) {
-    if (syncVocabulary) {
-      localRevision += 1;
-      cloudSyncState = { ...cloudSyncState, pending: true };
-      persistCloudSyncState();
+  async function syncFromGitHub() {
+    await refreshGithubToken();
+    const remote = await readGitHubDataset(githubAccessToken);
+    if (githubSyncState.pending) {
+      const merged = mergeSharedData(remote.data, githubSyncState.baseData);
+      applySharedData(merged);
+      githubSyncState.baseData = remote.data;
+      persistGithubSyncState();
+      await publishSharedDataset();
+    } else {
+      applySharedData(remote.data);
+      githubSyncState.baseData = remote.data;
+      persistGithubSyncState();
+      persistLocalData();
+      render();
+      setGithubStatus("Public list is up to date");
     }
-    persistLocalData();
-    if (syncVocabulary) scheduleCloudSave();
   }
 
   function escapeHtml(value) {
@@ -466,7 +689,7 @@
         <article class="surface stat-card"><span class="stat-label">ANSWERS</span><strong class="stat-value">${Number(data.stats.answered) || 0}</strong><div class="stat-detail">${Number(data.stats.correct) || 0} right · ${Math.max(0, (Number(data.stats.answered) || 0) - (Number(data.stats.correct) || 0))} wrong</div></article>
         <article class="surface stat-card"><span class="stat-label">ACCURACY</span><strong class="stat-value">${accuracy}%</strong><div class="stat-detail">correct answers</div></article>
       </section>
-      <div class="section-heading"><div><h2>Choose your practice</h2><p>Your nickname and score stay in this browser. Connect Supabase to sync words and grammar across devices.</p></div></div>
+      <div class="section-heading"><div><h2>Choose your practice</h2><p>Your nickname and score are local. Vocabulary and grammar are shared publicly with other learners.</p></div></div>
       <section class="surface game-option">
         <div class="game-icon" aria-hidden="true">✦</div>
         <div class="game-copy"><h3>Find the gender</h3><p id="game-word-count">${countGameNouns()} words for ${gameLevel} · ${gameScopeLabel()}</p></div>
@@ -548,7 +771,7 @@
       return matchesCategory && matchesLevel && matchesChapter && matchesSearch;
     });
     main.innerHTML = `
-      <div class="page-heading"><div><p class="eyebrow">YOUR PERSONAL DICTIONARY</p><h1>Edit words</h1><p>Add, update, and organize the words you want to practice.</p></div></div>
+      <div class="page-heading"><div><p class="eyebrow">SHARED PUBLIC DICTIONARY</p><h1>Edit words</h1><p>Changes to words and grammar are shared with everyone and committed under your GitHub account.</p></div></div>
       <div class="editor-grid">
         <form class="surface form-card" id="word-form">
           <h2>${word ? "Edit word" : "Add a new word"}</h2>
@@ -575,7 +798,7 @@
           <div class="form-actions"><button type="submit" class="button button-primary">${word ? "Save changes" : "Add word"}</button>${word ? '<button type="button" class="button button-quiet" data-action="cancel-word-edit">Cancel</button>' : ""}</div>
         </form>
         <section class="surface list-card">
-          <div class="section-heading"><div><h2>Your words <span class="muted">(${data.words.length})</span></h2></div></div>
+          <div class="section-heading"><div><h2>Shared words <span class="muted">(${data.words.length})</span></h2></div></div>
           <div class="category-tabs" role="group" aria-label="Filter words by type">
             <button class="category-tab ${wordFilter === "all" ? "active" : ""}" type="button" data-filter="all">All</button>
             ${CATEGORIES.map((item) => `<button class="category-tab ${wordFilter === item.id ? "active" : ""}" type="button" data-filter="${item.id}">${item.label}</button>`).join("")}
@@ -598,7 +821,7 @@
     const rules = data.grammar.filter((rule) => `${rule.title} ${rule.body}`.toLowerCase().includes(grammarFilter.toLowerCase()));
     const rule = data.grammar.find((item) => item.id === editingGrammarId) || null;
     main.innerHTML = `
-      <div class="page-heading"><div><p class="eyebrow">LEARN THE PATTERNS</p><h1>Grammatik</h1><p>Your own collection of rules, tips, and examples.</p></div></div>
+      <div class="page-heading"><div><p class="eyebrow">LEARN THE PATTERNS</p><h1>Grammatik</h1><p>A shared collection of rules, tips, and examples.</p></div></div>
       <div class="grammar-layout">
         <form class="surface form-card" id="grammar-form">
           <h2>${rule ? "Edit grammar rule" : "Add a grammar rule"}</h2>
@@ -608,7 +831,7 @@
           <div class="form-actions"><button type="submit" class="button button-primary">${rule ? "Save changes" : "Add rule"}</button>${rule ? '<button type="button" class="button button-quiet" data-action="cancel-grammar-edit">Cancel</button>' : ""}</div>
         </form>
         <section class="surface grammar-card">
-          <div class="section-heading"><div><h2>Your grammar notes <span class="muted">(${data.grammar.length})</span></h2></div></div>
+          <div class="section-heading"><div><h2>Shared grammar notes <span class="muted">(${data.grammar.length})</span></h2></div></div>
           <div class="word-toolbar"><input id="grammar-search" type="search" placeholder="Search your rules…" aria-label="Search grammar rules" value="${escapeHtml(grammarFilter)}"></div>
           <div class="grammar-list">${rules.length ? rules.map(renderGrammarRow).join("") : '<p class="muted" style="font-size:12px">No rules found.</p>'}</div>
         </section>
@@ -676,79 +899,25 @@
     nicknameInput.focus();
   }
 
-  function showCloudSyncDialog() {
-    document.querySelector("#supabase-url").value = supabaseConfig?.url || "";
-    document.querySelector("#supabase-anon-key").value = supabaseConfig?.anonKey || "";
-    document.querySelector("#cloud-email").value = cloudSession?.user?.email || "";
-    document.querySelector("#cloud-password").value = "";
-    cloudSyncError.textContent = "";
-    const connected = Boolean(cloudSession?.access_token);
-    document.querySelector("#cloud-account-state").textContent = connected
-      ? `Signed in as ${cloudSession.user?.email || "your Supabase account"}. Changes upload automatically.`
-      : "Set up your project URL and public anon key, then create an account or sign in.";
-    document.querySelector("#cloud-sign-out").hidden = !connected;
-    document.querySelector("#cloud-sync-now").hidden = !connected;
-    document.querySelector("#cloud-sign-in").hidden = connected;
-    document.querySelector("#cloud-create-account").hidden = connected;
-    document.querySelector("#supabase-url").disabled = connected;
-    document.querySelector("#supabase-anon-key").disabled = connected;
-    document.querySelector("#cloud-email").disabled = connected;
-    if (!cloudDialog.open) cloudDialog.showModal();
+  function showGithubSharingDialog() {
+    document.querySelector("#github-worker-url").value = githubSettings.workerUrl || "";
+    document.querySelector("#github-worker-url").disabled = Boolean(githubAccessToken);
+    document.querySelector("#github-account-state").textContent = githubAccessToken
+      ? "Connected for this browser session. Public edits are committed to GitHub under your account."
+      : "Connect with the Cloudflare Worker to authorize public edits. Your GitHub token stays in memory and is cleared when you close or reload this page.";
+    document.querySelector("#github-connect").textContent = githubAccessToken ? "Publish / refresh" : "Connect GitHub";
+    document.querySelector("#github-disconnect").hidden = !githubAccessToken;
+    githubSharingError.textContent = "";
+    if (!githubDialog.open) githubDialog.showModal();
   }
 
-  function readCloudSettings() {
-    const config = validateSupabaseConfig(
-      document.querySelector("#supabase-url").value,
-      document.querySelector("#supabase-anon-key").value
-    );
-    try {
-      localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(config));
-    } catch (error) {
-      console.error("Could not save Supabase project settings.", error);
-      throw new Error("Could not save the Supabase project settings in this browser.");
-    }
-    supabaseConfig = config;
-  }
-
-  async function authenticateCloudAccount(createAccount) {
-    cloudSyncError.textContent = "";
-    if (!cloudSyncForm.reportValidity()) return;
-    const email = document.querySelector("#cloud-email").value.trim();
-    const password = document.querySelector("#cloud-password").value;
-    try {
-      readCloudSettings();
-      if (!email || !password) throw new Error("Enter your account email and password.");
-      const result = await supabaseRequest(
-        createAccount ? "/auth/v1/signup" : "/auth/v1/token?grant_type=password",
-        { method: "POST", body: { email, password } }
-      );
-      if (!result?.access_token || !result?.refresh_token || !result?.user?.id) {
-        if (createAccount && (result?.user?.id || result?.id)) {
-          document.querySelector("#cloud-password").value = "";
-          cloudSyncError.textContent = "Account created. Confirm your email, then sign in here to sync.";
-          return;
-        }
-        throw new Error("Supabase did not return a signed-in session.");
-      }
-      saveCloudSession({
-        ...result,
-        expires_at: Date.now() + Number(result.expires_in || 3600) * 1000
-      });
-      document.querySelector("#cloud-password").value = "";
-      const synced = await initializeCloudSync();
-      if (cloudSession?.access_token) {
-        if (synced) {
-          cloudDialog.close();
-          showToast(createAccount ? "Account created and data synced." : "Signed in and data synced.");
-        } else {
-          showCloudSyncDialog();
-          cloudSyncError.textContent = "Signed in, but cloud data could not sync. Your browser copy is safe; use Sync now to retry.";
-        }
-      }
-    } catch (error) {
-      cloudSyncError.textContent = cloudErrorMessage(error);
-      setCloudStatus("Saved locally · cloud not connected");
-    }
+  function disconnectGithub() {
+    githubAccessToken = null;
+    githubRefreshToken = null;
+    githubTokenExpiresAt = 0;
+    clearTimeout(githubSaveTimer);
+    setGithubStatus(githubSyncState.pending ? "Saved locally · connect to publish" : "Public list loaded");
+    showGithubSharingDialog();
   }
 
   document.querySelectorAll(".nav-link").forEach((button) => {
@@ -776,25 +945,35 @@
   dialog.addEventListener("cancel", (event) => {
     if (!data.profile.nickname) event.preventDefault();
   });
-  document.querySelector("#cloud-sync-settings").addEventListener("click", showCloudSyncDialog);
-  document.querySelector("#cloud-sync-close").addEventListener("click", () => cloudDialog.close());
-  document.querySelector("#cloud-create-account").addEventListener("click", () => authenticateCloudAccount(true));
-  document.querySelector("#cloud-sign-out").addEventListener("click", () => {
-    clearTimeout(cloudSaveTimer);
-    saveCloudSession(null);
-    setCloudStatus("Local only");
-    cloudDialog.close();
-    showToast("Signed out. Your browser copy is unchanged.");
-  });
-  document.querySelector("#cloud-sync-now").addEventListener("click", async () => {
-    if (await initializeCloudSync()) {
-      showToast("Cloud sync finished.");
-      cloudDialog.close();
+  document.querySelector("#github-sharing-settings").addEventListener("click", showGithubSharingDialog);
+  document.querySelector("#github-sharing-close").addEventListener("click", () => githubDialog.close());
+  document.querySelector("#github-connect").addEventListener("click", async () => {
+    if (!githubAccessToken) {
+      await startGithubAuthorization();
+      return;
+    }
+    githubSharingError.textContent = "";
+    try {
+      const workerUrl = document.querySelector("#github-worker-url").value.trim().replace(/\/+$/, "");
+      if (workerUrl) {
+        const parsed = new URL(workerUrl);
+        if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+          throw new Error("Enter the HTTPS origin of your Cloudflare Worker.");
+        }
+        githubSettings.workerUrl = parsed.origin;
+      }
+      await syncFromGitHub();
+      githubDialog.close();
+      showToast("The public list is up to date.");
+    } catch (error) {
+      githubSharingError.textContent = githubErrorMessage(error);
+      setGithubStatus("Saved locally · publish failed");
     }
   });
-  cloudSyncForm.addEventListener("submit", (event) => {
+  document.querySelector("#github-disconnect").addEventListener("click", disconnectGithub);
+  githubSharingForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    authenticateCloudAccount(false);
+    if (!githubAccessToken) startGithubAuthorization();
   });
 
   main.addEventListener("input", (event) => {
@@ -926,6 +1105,7 @@
     } else if (action === "delete-word") {
       const word = data.words.find((item) => item.id === button.dataset.id);
       if (word && window.confirm(`Delete “${word.word}” from your word list?`)) {
+        if (!githubSyncState.deletedWordIds.includes(word.id)) githubSyncState.deletedWordIds.push(word.id);
         data.words = data.words.filter((item) => item.id !== word.id);
         if (currentWordId === word.id) currentWordId = null;
         saveData();
@@ -942,6 +1122,7 @@
     } else if (action === "delete-grammar") {
       const rule = data.grammar.find((item) => item.id === button.dataset.id);
       if (rule && window.confirm(`Delete the rule “${rule.title}”?`)) {
+        if (!githubSyncState.deletedGrammarIds.includes(rule.id)) githubSyncState.deletedGrammarIds.push(rule.id);
         data.grammar = data.grammar.filter((item) => item.id !== rule.id);
         saveData();
         renderGrammar();
@@ -955,6 +1136,6 @@
   });
 
   render();
-  initializeCloudSync();
+  loadSharedDataset().then(handleGithubCallback);
   if (!data.profile.nickname) showNicknameDialog(true);
 })();

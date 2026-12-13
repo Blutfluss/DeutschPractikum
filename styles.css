@@ -31,12 +31,11 @@ button { cursor: pointer; }
 .profile-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #e9f2ee; color: var(--green); font-weight: 700; }
 .text-button { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px; }
 .text-button:hover { color: var(--green); }
-.cloud-sync-status { color: var(--muted); font-size: 10px; font-weight: 500; }
-.cloud-sync-dialog { max-height: min(90vh, 760px); overflow-y: auto; }
-.cloud-sync-dialog .form-field { margin-bottom: 10px; }
-.cloud-sync-dialog .form-field input:disabled { background: #f5f6f8; color: var(--muted); }
-.cloud-account-state { margin: 4px 0 8px; font-size: 11px; }
-.cloud-sync-actions { flex-wrap: wrap; }
+.github-sync-status { color: var(--muted); font-size: 10px; font-weight: 500; }
+.github-sharing-dialog { max-height: min(90vh, 760px); overflow-y: auto; }
+.github-sharing-dialog .form-field { margin-bottom: 10px; }
+.github-account-state { margin: 4px 0 8px; font-size: 11px; }
+.github-sharing-actions { flex-wrap: wrap; }
 .app-layout { flex: 1; width: min(1190px, 100%); margin: 0 auto; display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 48px; padding: 40px 30px 56px; }
 .sidebar { display: flex; flex-direction: column; }
 .nav-caption, .eyebrow { color: #a0a9b5; font: 700 10px Manrope, sans-serif; letter-spacing: 1.15px; }
@@ -187,7 +186,7 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
   .profile-avatar { width: 27px; height: 27px; }
   .profile-name { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .profile-chip .text-button { padding: 4px; font-size: 10px; }
-  .cloud-sync-status { display: none; }
+  .github-sync-status { display: none; }
   .app-layout { padding: 19px 14px 30px; gap: 16px; }
   .page-heading { align-items: flex-start; }
   .welcome-card { min-height: 145px; padding: 21px; }
@@ -218,7 +217,7 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
   .topbar { flex-wrap: wrap; row-gap: 4px; }
   .brand { flex: 1 0 100%; }
   .profile-chip { width: 100%; justify-content: flex-end; }
-  .cloud-sync-status { display: inline; }
+  .github-sync-status { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }

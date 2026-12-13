@@ -19,8 +19,8 @@
           <span class="profile-avatar" id="profile-avatar" aria-hidden="true">?</span>
           <span class="profile-name" id="profile-name">Learner</span>
           <button class="text-button" type="button" id="change-name">Change name</button>
-          <span class="cloud-sync-status" id="cloud-sync-status" role="status">Local only</span>
-          <button class="text-button" type="button" id="cloud-sync-settings">Cloud sync</button>
+          <span class="github-sync-status" id="github-sync-status" role="status">Local copy</span>
+          <button class="text-button" type="button" id="github-sharing-settings">Shared list</button>
         </div>
       </header>
 
@@ -59,24 +59,19 @@
       </form>
     </dialog>
 
-    <dialog id="cloud-sync-dialog" class="nickname-dialog cloud-sync-dialog">
-      <form id="cloud-sync-form">
+    <dialog id="github-sharing-dialog" class="nickname-dialog github-sharing-dialog">
+      <form id="github-sharing-form">
         <div class="dialog-mark" aria-hidden="true">↗</div>
-        <p class="eyebrow">OPTIONAL · SYNC ACROSS DEVICES</p>
-        <h1>Save your words online</h1>
-        <p class="muted">Your browser keeps a local copy. Connect your Supabase project and account to upload and sync vocabulary and grammar. Your nickname and score stay in this browser.</p>
-        <div class="form-field"><label for="supabase-url">Supabase project URL</label><input id="supabase-url" type="url" autocomplete="url" placeholder="https://your-project.supabase.co" required></div>
-        <div class="form-field"><label for="supabase-anon-key">Supabase anon/public key</label><input id="supabase-anon-key" type="password" autocomplete="off" required></div>
-        <div class="form-field"><label for="cloud-email">Account email</label><input id="cloud-email" type="email" autocomplete="email" required></div>
-        <div class="form-field"><label for="cloud-password">Password</label><input id="cloud-password" type="password" autocomplete="current-password" minlength="6" required></div>
-        <p class="muted cloud-account-state" id="cloud-account-state"></p>
-        <p class="form-error" id="cloud-sync-error" aria-live="polite"></p>
-        <div class="dialog-actions cloud-sync-actions">
-          <button type="button" class="button button-quiet" id="cloud-sync-close">Close</button>
-          <button type="button" class="button button-quiet" id="cloud-sync-now" hidden>Sync now</button>
-          <button type="button" class="button button-quiet" id="cloud-sign-out" hidden>Sign out</button>
-          <button type="button" class="button button-quiet" id="cloud-create-account">Create account</button>
-          <button type="submit" class="button button-primary" id="cloud-sign-in">Sign in</button>
+        <p class="eyebrow">PUBLIC · SHARED WITH EVERYONE</p>
+        <h1>Share words and grammar</h1>
+        <p class="muted">Vocabulary and grammar are published in the public Blutfluss/DeutschPractikum repository. GitHub shows your account as the author of edits. Your nickname and score stay in this browser.</p>
+        <div class="form-field"><label for="github-worker-url">Cloudflare Worker URL</label><input id="github-worker-url" type="url" autocomplete="url" placeholder="https://wortgarten-github-auth.example.workers.dev" required></div>
+        <p class="muted github-account-state" id="github-account-state"></p>
+        <p class="form-error" id="github-sharing-error" aria-live="polite"></p>
+        <div class="dialog-actions github-sharing-actions">
+          <button type="button" class="button button-quiet" id="github-sharing-close">Close</button>
+          <button type="button" class="button button-quiet" id="github-disconnect" hidden>Disconnect here</button>
+          <button type="button" class="button button-primary" id="github-connect">Connect GitHub</button>
         </div>
       </form>
     </dialog>

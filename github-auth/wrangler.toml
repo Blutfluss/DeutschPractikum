@@ -1,0 +1,9 @@
+name = "wortgarten-github-auth"
+main = "worker.js"
+compatibility_date = "2026-12-13"
+workers_dev = true
+
+[vars]
+APP_ORIGIN = "https://blutfluss.github.io"
+APP_REDIRECT_URI = "https://blutfluss.github.io/DeutschPractikum/"
+GITHUB_APP_CLIENT_ID = "REPLACE_WITH_GITHUB_APP_CLIENT_ID"
