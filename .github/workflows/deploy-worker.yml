@@ -1,0 +1,37 @@
+name: Deploy GitHub sync Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "github-auth/**"
+      - ".github/workflows/deploy-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-sync-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' && vars.CLOUDFLARE_WORKER_DEPLOY == 'enabled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check GitHub App client ID
+        run: |
+          if grep -Fq 'REPLACE_WITH_GITHUB_APP_CLIENT_ID' github-auth/wrangler.toml; then
+            echo "::error::Set GITHUB_APP_CLIENT_ID in github-auth/wrangler.toml before deploying."
+            exit 1
+          fi
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: github-auth
