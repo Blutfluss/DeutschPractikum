@@ -13,18 +13,6 @@
       "chapter": 1
     },
     {
-      "id": "noun-buch",
-      "category": "noun",
-      "word": "Buch",
-      "translation": "book",
-      "gender": "neuter",
-      "article": "Das",
-      "plural": "Bücher",
-      "pluralArticle": "Die",
-      "level": "A1",
-      "chapter": 1
-    },
-    {
       "id": "noun-maedchen",
       "category": "noun",
       "word": "Mädchen",
