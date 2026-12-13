@@ -6,7 +6,7 @@ A browser-playable German vocabulary and grammar game. Open `index.html` in a mo
 
 - A first-visit nickname prompt and a personal start page with score, right/wrong answer counts, and accuracy.
 - The **Find the gender** game, with `Der`, `Die`, `Das`, and article-less (`-`) answers. Correct answers award one point.
-- A shared word list with Nomen, Verben, Adjektive, and Andere Wörter. Each word can be assigned a CEFR level (A1 or A2) and Kapitel (A1: 1–16; A2: 1), and the list can be filtered by level and Kapitel. Nouns can be assigned a gender/article and plural form/article.
+- A shared word list organized into separate Nomen, Verben, Adjektive, and Andere Wörter views. Each category has its own searchable list and add-word flow; lists can also be filtered by CEFR level and Kapitel. Each word can be assigned a level (A1 or A2) and Kapitel (A1: 1–16; A2: 1). Nouns can be assigned a gender/article and plural form/article.
 - The gender game can be practiced for an individual A1 chapter, one of four A1 chapter groups (1–4, 5–8, 9–12, or 13–16), all A1 chapters together, or A2 Kapitel 1. Questions and available-word counts use the selected scope.
 - Add, edit, and delete grammar notes.
 
