@@ -37,22 +37,11 @@
 
   const main = document.querySelector("#main-content");
   const dialog = document.querySelector("#nickname-dialog");
-  const accountDialog = document.querySelector("#account-dialog");
-  const accountContent = document.querySelector("#account-content");
   const nicknameForm = document.querySelector("#nickname-form");
   const nicknameInput = document.querySelector("#nickname-input");
   const nicknameError = document.querySelector("#nickname-error");
   const toast = document.querySelector("#toast");
-  const supabaseConfig = window.WORTGARTEN_SUPABASE || {};
   let toastTimer;
-  let supabaseClient = null;
-  let cloudUser = null;
-  let syncStatus = "Saved on this device";
-  let cloudSaveTimer = null;
-  let cloudSaveRunning = false;
-  let cloudSavePending = false;
-  let authMode = "signin";
-  let authMessage = "";
   let activeView = "home";
   let editingWordId = null;
   let editingGrammarId = null;
@@ -95,167 +84,13 @@
 
   let data = loadData();
 
-  function saveLocalData() {
+  function saveData() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch (error) {
       console.error("Could not save Wortgarten progress.", error);
       showToast("Could not save changes in this browser.");
     }
-  }
-
-  function isCloudConfigured() {
-    return typeof supabaseConfig.url === "string"
-      && /^https?:\/\//i.test(supabaseConfig.url)
-      && typeof supabaseConfig.anonKey === "string"
-      && supabaseConfig.anonKey.length > 10
-      && !supabaseConfig.anonKey.includes("YOUR_");
-  }
-
-  function saveData() {
-    saveLocalData();
-    if (cloudUser && supabaseClient) {
-      syncStatus = "Syncing…";
-      updateAccountButton();
-      window.clearTimeout(cloudSaveTimer);
-      cloudSaveTimer = window.setTimeout(syncCloudData, 450);
-    }
-  }
-
-  function loadSupabaseSdk() {
-    if (window.supabase?.createClient) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-      script.async = true;
-      script.onload = () => window.supabase?.createClient
-        ? resolve()
-        : reject(new Error("Supabase client library did not load."));
-      script.onerror = () => reject(new Error("Could not load the Supabase client library."));
-      document.head.append(script);
-    });
-  }
-
-  async function writeCloudData(snapshot) {
-    const { error } = await supabaseClient
-      .from("player_progress")
-      .upsert({
-        user_id: cloudUser.id,
-        game_data: snapshot,
-        updated_at: new Date().toISOString()
-      });
-    if (error) throw error;
-  }
-
-  async function syncCloudData() {
-    if (!cloudUser || !supabaseClient) return;
-    if (cloudSaveRunning) {
-      cloudSavePending = true;
-      return;
-    }
-    cloudSaveRunning = true;
-    do {
-      cloudSavePending = false;
-      const snapshot = JSON.parse(JSON.stringify(data));
-      try {
-        await writeCloudData(snapshot);
-        syncStatus = "Synced to your account";
-      } catch (error) {
-        console.error("Could not sync Wortgarten progress.", error);
-        syncStatus = "Cloud sync failed";
-        showToast(`Cloud sync failed: ${error.message}`);
-        cloudSavePending = false;
-        break;
-      }
-    } while (cloudSavePending);
-    cloudSaveRunning = false;
-    updateAccountButton();
-  }
-
-  async function activateCloudUser(user) {
-    cloudUser = user;
-    syncStatus = "Loading your progress…";
-    updateAccountButton();
-    render();
-    try {
-      const { data: saved, error } = await supabaseClient
-        .from("player_progress")
-        .select("game_data")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (error) throw error;
-      if (saved?.game_data) {
-        data = normalizeData(saved.game_data);
-        saveLocalData();
-      } else {
-        await writeCloudData(data);
-      }
-      syncStatus = "Synced to your account";
-    } catch (error) {
-      syncStatus = `Cloud setup issue: ${error.message}`;
-      updateAccountButton();
-      throw error;
-    }
-    updateAccountButton();
-    render();
-  }
-
-  async function initializeCloud() {
-    if (!isCloudConfigured()) {
-      syncStatus = "Saved on this device";
-      updateAccountButton();
-      return;
-    }
-    try {
-      await loadSupabaseSdk();
-      supabaseClient = window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey);
-      const { data: result, error } = await supabaseClient.auth.getSession();
-      if (error) throw error;
-      if (result.session?.user) await activateCloudUser(result.session.user);
-    } catch (error) {
-      console.error("Could not initialize Supabase.", error);
-      syncStatus = "Cloud unavailable";
-      updateAccountButton();
-      showToast(`Cloud account unavailable: ${error.message}`);
-    }
-  }
-
-  function updateAccountButton() {
-    const button = document.querySelector("#account-button");
-    button.textContent = cloudUser ? "Synced account" : "Sign in to sync";
-    button.setAttribute("aria-label", cloudUser
-      ? `Cloud account ${cloudUser.email || ""}, ${syncStatus}`
-      : "Sign in to sync progress across devices");
-    button.title = syncStatus;
-  }
-
-  function renderAccountDialog() {
-    const heading = document.querySelector("#account-heading");
-    const description = document.querySelector("#account-description");
-    if (!isCloudConfigured()) {
-      heading.textContent = "Cloud sync needs setup";
-      description.textContent = "Add your Supabase project URL and public anon key to supabase-config.js, then create the database table using supabase-schema.sql.";
-      accountContent.innerHTML = '<p class="field-hint">Only the public anon/publishable key belongs in the browser. Never add a service_role key here.</p>';
-      return;
-    }
-    if (cloudUser) {
-      heading.textContent = syncStatus === "Synced to your account" ? "Your progress is in sync" : "Account sync status";
-      description.textContent = `Signed in as ${escapeHtml(cloudUser.email || "your account")}. ${escapeHtml(syncStatus)}.`;
-      accountContent.innerHTML = `<p class="field-hint">${escapeHtml(syncStatus)}</p><button type="button" class="button button-quiet" data-account-action="sync-now">Sync now</button> <button type="button" class="button button-danger" data-account-action="sign-out">Sign out</button>`;
-      return;
-    }
-    heading.textContent = authMode === "signup" ? "Create your player account" : "Use your game on any device";
-    description.textContent = authMode === "signup"
-      ? "Your nickname, words, grammar notes, and score will follow your account."
-      : "Sign in to load your saved words and score on this device.";
-    accountContent.innerHTML = `
-      <form id="auth-form">
-        <div class="form-field"><label for="auth-email">Email</label><input id="auth-email" name="email" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(authMessage.email || "")}" placeholder="you@example.com"></div>
-        <div class="form-field"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" autocomplete="${authMode === "signup" ? "new-password" : "current-password"}" minlength="8" required placeholder="At least 8 characters"></div>
-        <p class="form-error" id="auth-error" aria-live="polite">${escapeHtml(authMessage.text || "")}</p>
-        <button type="submit" class="button button-primary">${authMode === "signup" ? "Create account" : "Sign in"}</button>
-        <button type="button" class="text-button auth-mode-button" data-account-action="toggle-mode">${authMode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}</button>
-      </form>`;
   }
 
   function escapeHtml(value) {
@@ -300,7 +135,6 @@
 
   function render() {
     syncProfile();
-    updateAccountButton();
     document.querySelectorAll(".nav-link").forEach((button) => {
       button.classList.toggle("active", button.dataset.view === (activeView === "game" ? "home" : activeView));
     });
@@ -326,7 +160,7 @@
         <article class="surface stat-card"><span class="stat-label">ANSWERS</span><strong class="stat-value">${Number(data.stats.answered) || 0}</strong><div class="stat-detail">${Number(data.stats.correct) || 0} right · ${Math.max(0, (Number(data.stats.answered) || 0) - (Number(data.stats.correct) || 0))} wrong</div></article>
         <article class="surface stat-card"><span class="stat-label">ACCURACY</span><strong class="stat-value">${accuracy}%</strong><div class="stat-detail">correct answers</div></article>
       </section>
-      <div class="section-heading"><div><h2>Choose your practice</h2><p>${cloudUser ? "Your progress syncs to your account." : "Sign in to sync your progress across devices."}</p></div></div>
+      <div class="section-heading"><div><h2>Choose your practice</h2><p>Your progress is saved only in this browser. Another browser starts a new player.</p></div></div>
       <section class="surface game-option">
         <div class="game-icon" aria-hidden="true">✦</div>
         <div class="game-copy"><h3>Find the gender</h3><p>Choose the right article for a random noun · ${nounCount} words</p></div>
@@ -517,12 +351,6 @@
     nicknameInput.focus();
   }
 
-  function showAccountDialog() {
-    authMessage = "";
-    renderAccountDialog();
-    accountDialog.showModal();
-  }
-
   document.querySelectorAll(".nav-link").forEach((button) => {
     button.addEventListener("click", () => setView(button.dataset.view));
   });
@@ -531,8 +359,6 @@
     setView("home");
   });
   document.querySelector("#change-name").addEventListener("click", () => showNicknameDialog(false));
-  document.querySelector("#account-button").addEventListener("click", showAccountDialog);
-  document.querySelector("#close-account").addEventListener("click", () => accountDialog.close());
   document.querySelector("#cancel-name").addEventListener("click", () => dialog.close());
   nicknameForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -549,73 +375,6 @@
   });
   dialog.addEventListener("cancel", (event) => {
     if (!data.profile.nickname) event.preventDefault();
-  });
-
-  accountContent.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-account-action]");
-    if (!button) return;
-    if (button.dataset.accountAction === "toggle-mode") {
-      authMode = authMode === "signup" ? "signin" : "signup";
-      authMessage = "";
-      renderAccountDialog();
-    } else if (button.dataset.accountAction === "sign-out") {
-      button.disabled = true;
-      try {
-        const { error } = await supabaseClient.auth.signOut();
-        if (error) throw error;
-      } catch (error) {
-        console.error("Could not sign out of Wortgarten.", error);
-        showToast(`Could not sign out: ${error.message}`);
-        button.disabled = false;
-        return;
-      }
-      cloudUser = null;
-      syncStatus = "Saved on this device";
-      data = freshData();
-      saveLocalData();
-      accountDialog.close();
-      render();
-      showNicknameDialog(true);
-    } else if (button.dataset.accountAction === "sync-now") {
-      button.disabled = true;
-      await syncCloudData();
-      renderAccountDialog();
-    }
-  });
-
-  accountContent.addEventListener("submit", async (event) => {
-    if (event.target.id !== "auth-form") return;
-    event.preventDefault();
-    const form = new FormData(event.target);
-    const email = String(form.get("email") || "").trim();
-    const password = String(form.get("password") || "");
-    const submitButton = event.target.querySelector('button[type="submit"]');
-    submitButton.disabled = true;
-    authMessage = { email, text: "" };
-    try {
-      if (authMode === "signup") {
-        const { data: result, error } = await supabaseClient.auth.signUp({ email, password });
-        if (error) throw error;
-        if (!result.session) {
-          authMessage.text = "Check your email to confirm your account, then sign in here.";
-          renderAccountDialog();
-          return;
-        }
-        await activateCloudUser(result.user);
-      } else {
-        const { data: result, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        await activateCloudUser(result.user);
-      }
-      authMessage = "";
-      accountDialog.close();
-      showToast("Your progress is synced to your account.");
-      if (!data.profile.nickname) showNicknameDialog(true);
-    } catch (error) {
-      console.error("Could not sign in to Wortgarten.", error);
-      authMessage.text = error.message || "Could not connect to your account.";
-      renderAccountDialog();
-    }
   });
 
   main.addEventListener("input", (event) => {
@@ -751,8 +510,5 @@
   });
 
   render();
-  initializeCloud().finally(() => {
-    render();
-    if (!data.profile.nickname) showNicknameDialog(true);
-  });
+  if (!data.profile.nickname) showNicknameDialog(true);
 })();

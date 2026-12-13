@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
-
 :root {
   color-scheme: light;
   --ink: #1d2735;
@@ -17,7 +15,7 @@
   --gray-soft: #edf0f3;
   --red: #d95757;
   --red-soft: #fff0ef;
-  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +31,6 @@ button { cursor: pointer; }
 .profile-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #e9f2ee; color: var(--green); font-weight: 700; }
 .text-button { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px; }
 .text-button:hover { color: var(--green); }
-#account-button { color: #287452; font-weight: 700; }
 .app-layout { flex: 1; width: min(1190px, 100%); margin: 0 auto; display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 48px; padding: 40px 30px 56px; }
 .sidebar { display: flex; flex-direction: column; }
 .nav-caption, .eyebrow { color: #a0a9b5; font: 700 10px Manrope, sans-serif; letter-spacing: 1.15px; }
@@ -162,9 +159,6 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
 .nickname-dialog label { display: block; margin: 18px 0 7px; }
 .nickname-dialog input { font-size: 13px; padding: 12px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 9px; }
-.account-dialog .account-close { display: block; margin: 18px 0 0 auto; }
-.auth-mode-button { display: block; margin-top: 10px; padding-left: 0; }
-.account-dialog .field-hint { margin-bottom: 14px; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 14px); z-index: 4; max-width: calc(100vw - 30px); padding: 11px 16px; border-radius: 9px; background: #263545; color: white; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

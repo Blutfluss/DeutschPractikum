@@ -6,7 +6,6 @@
     <meta name="theme-color" content="#f5f6fa">
     <title>Wortgarten — German practice</title>
     <link rel="stylesheet" href="styles.css">
-    <script src="supabase-config.js"></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -20,7 +19,6 @@
           <span class="profile-avatar" id="profile-avatar" aria-hidden="true">?</span>
           <span class="profile-name" id="profile-name">Learner</span>
           <button class="text-button" type="button" id="change-name">Change name</button>
-          <button class="text-button" type="button" id="account-button">Sign in to sync</button>
         </div>
       </header>
 
@@ -48,7 +46,7 @@
         <div class="dialog-mark" aria-hidden="true">W</div>
         <p class="eyebrow">WELCOME TO WORTGARTEN</p>
         <h1>What should we call you?</h1>
-        <p class="muted">Choose a nickname for your profile. Sign in to sync your progress across devices.</p>
+        <p class="muted">Choose a nickname for this browser. Another browser will start a separate player.</p>
         <label for="nickname-input">Your nickname</label>
         <input id="nickname-input" name="nickname" maxlength="24" autocomplete="nickname" required placeholder="e.g. Alex">
         <p class="form-error" id="nickname-error" aria-live="polite"></p>
@@ -57,15 +55,6 @@
           <button type="submit" class="button button-primary">Let’s go <span aria-hidden="true">→</span></button>
         </div>
       </form>
-    </dialog>
-
-    <dialog id="account-dialog" class="nickname-dialog account-dialog">
-      <div class="dialog-mark" aria-hidden="true">↗</div>
-      <p class="eyebrow">YOUR PROGRESS, EVERYWHERE</p>
-      <h1 id="account-heading">Use your game on any device</h1>
-      <p class="muted" id="account-description">Create an account or sign in to sync your words and score.</p>
-      <div id="account-content"></div>
-      <button type="button" class="button button-quiet account-close" id="close-account">Close</button>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

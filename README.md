@@ -1,6 +1,6 @@
 # Wortgarten — German practice
 
-A browser-playable German vocabulary and grammar game. Open `index.html` in a modern browser; no build step is required. With Supabase configured, players can create an account and use their vocabulary, grammar notes, and scores on different devices.
+A browser-playable German vocabulary and grammar game. Open `index.html` in a modern browser; no build step or account is required.
 
 ## What’s included
 
@@ -9,15 +9,13 @@ A browser-playable German vocabulary and grammar game. Open `index.html` in a mo
 - A personal word list with Nomen, Verben, Adjektive, and Andere Wörter. Nouns can be assigned a gender/article and plural form/article.
 - Add, edit, and delete grammar notes.
 
-## Enable cross-device accounts
+## Player privacy and saved progress
 
-1. Create a Supabase project and run [`supabase-schema.sql`](supabase-schema.sql) once in its SQL Editor.
-2. In the project’s API settings, copy the **Project URL** and the **publishable/anon key** into `supabase-config.js` as `url` and `anonKey`. These are browser-visible settings; **never use the `service_role` secret key**.
-3. In Supabase Authentication settings, enable email/password sign-in and choose the email-confirmation behavior you want. Add your deployed GitHub Pages URL to the allowed redirect URLs if you enable confirmation.
-4. Merge this app to `main`. The included GitHub Actions workflow publishes it to GitHub Pages. If Pages has not been enabled for the repository before, enable **Settings → Pages → Build and deployment → GitHub Actions** once.
-5. Players create an account with an email and password, then sign in with that account on another device. Their nickname, word list, grammar rules, and statistics are saved to their account.
+The game stores a nickname, vocabulary, grammar notes, and score in the browser’s local storage. The app does not send player data to GitHub or another service. The same browser profile keeps the same player; another browser or browser profile starts a new player. Clearing the browser’s site data removes that local progress. Progress does not sync across devices.
 
-The app remains usable without Supabase settings, but then saves only in that browser. Local progress is kept when a new cloud account is created; signing in to an account that already has saved progress loads that cloud copy. Cloud updates use last-write-wins if the same account edits data on multiple devices at the same time. Passwords are handled by Supabase Auth and are never saved in the game data.
+GitHub Pages hosts the game files only. As with any hosted website, GitHub may process ordinary requests to serve the page, but the game does not send it player names or progress. GitHub is not a safe writable database for anonymous player data; writing to the repository from the browser would require authentication and expose it to unwanted edits or spam. Cross-device sync would need a separate service and player identifier, which this privacy-first version intentionally avoids.
+
+The included GitHub Actions workflow publishes the site after changes reach `main`.
 
 ## Local development
 
