@@ -120,8 +120,11 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
 .empty-state h2 { font-size: 18px; margin-bottom: 8px; }
 .empty-state p { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .editor-grid { display: grid; grid-template-columns: minmax(230px, .82fr) minmax(0, 1.18fr); align-items: start; gap: 18px; }
+.editor-grid.list-only { grid-template-columns: minmax(0, 1fr); }
 .form-card, .list-card, .grammar-card { padding: 20px; }
 .form-card h2, .list-card h2 { font-size: 16px; margin-bottom: 17px; }
+.list-heading { align-items: flex-start; gap: 12px; }
+.list-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
 .form-field { display: grid; gap: 6px; margin-bottom: 13px; }
 .form-field label, .nickname-dialog label { color: #596679; font-size: 11px; font-weight: 700; }
 .form-field input, .form-field select, .form-field textarea, .nickname-dialog input { width: 100%; min-width: 0; padding: 10px 11px; color: var(--ink); border: 1px solid #dfe4eb; border-radius: 8px; background: #fff; outline: none; font-size: 12px; }
@@ -148,9 +151,12 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
 .icon-button { border: 0; border-radius: 7px; padding: 7px 8px; background: transparent; color: #7b8797; font-size: 11px; }
 .icon-button:hover { background: #f0f3f6; color: var(--ink); }
 .icon-button.delete:hover { background: var(--red-soft); color: #b14c4c; }
-.category-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 15px; }
-.category-tab { border: 1px solid var(--line); background: white; color: var(--muted); padding: 7px 10px; border-radius: 20px; font-size: 10px; font-weight: 700; }
+.category-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 15px; }
+.category-tab { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: white; color: var(--muted); padding: 8px 11px; border-radius: 20px; font-size: 11px; font-weight: 700; }
 .category-tab.active { border-color: #b7d9c6; background: var(--green-soft); color: #287452; }
+.category-count { min-width: 18px; padding: 2px 5px; border-radius: 10px; background: #f0f2f5; color: var(--muted); text-align: center; font-size: 9px; }
+.category-tab.active .category-count { background: white; color: #287452; }
+.empty-list { padding: 16px 10px; text-align: center; font-size: 12px; }
 .grammar-list { display: grid; gap: 10px; }
 .grammar-row { align-items: flex-start; padding: 15px; }
 .grammar-symbol { display: grid; place-items: center; flex: 0 0 32px; height: 32px; background: #f0f2fc; color: #7181bd; border-radius: 9px; font: 700 15px Manrope, sans-serif; }

@@ -63,13 +63,14 @@
   let currentWordId = null;
   let previousWordId = null;
   let answerLocked = false;
-  let wordFilter = "all";
+  let wordFilter = "noun";
   let levelFilter = "all";
   let chapterFilter = "all";
   let gameLevel = "A1";
   let gameScope = "chapter:1";
   let searchTerm = "";
   let grammarFilter = "";
+  let isWordFormOpen = false;
 
   function freshData() {
     return {
@@ -757,24 +758,32 @@
 
   function renderEditor() {
     const word = data.words.find((item) => item.id === editingWordId) || null;
-    const category = word?.category || "noun";
+    const category = word?.category || wordFilter;
     const categoryOptions = CATEGORIES.map((item) => `<option value="${item.id}" ${category === item.id ? "selected" : ""}>${item.label}</option>`).join("");
     const selectedLevel = word?.level || "A1";
     const selectedChapter = word?.chapter || 1;
     const selectedGender = word?.gender || "masculine";
     const selectedArticle = word?.article || GENDERS[selectedGender].article;
     const filteredWords = data.words.filter((item) => {
-      const matchesCategory = wordFilter === "all" || item.category === wordFilter;
+      const matchesCategory = item.category === wordFilter;
       const matchesLevel = levelFilter === "all" || item.level === levelFilter;
       const matchesChapter = chapterFilter === "all" || Number(item.chapter) === Number(chapterFilter);
       const matchesSearch = `${item.word} ${item.translation || ""}`.toLowerCase().includes(searchTerm.toLowerCase());
       return matchesCategory && matchesLevel && matchesChapter && matchesSearch;
     });
+    const categoryCount = data.words.filter((item) => item.category === wordFilter).length;
     main.innerHTML = `
       <div class="page-heading"><div><p class="eyebrow">SHARED PUBLIC DICTIONARY</p><h1>Edit words</h1><p>Changes to words and grammar are shared with everyone and committed under your GitHub account.</p></div></div>
-      <div class="editor-grid">
+      <div class="category-tabs" role="group" aria-label="Vocabulary categories">
+        ${CATEGORIES.map((item) => {
+          const count = data.words.filter((entry) => entry.category === item.id).length;
+          return `<button class="category-tab ${wordFilter === item.id ? "active" : ""}" type="button" data-filter="${item.id}" aria-pressed="${wordFilter === item.id}"><span>${item.label}</span><span class="category-count">${count}</span></button>`;
+        }).join("")}
+      </div>
+      <div class="editor-grid ${isWordFormOpen ? "has-word-form" : "list-only"}">
+        ${isWordFormOpen ? `
         <form class="surface form-card" id="word-form">
-          <h2>${word ? "Edit word" : "Add a new word"}</h2>
+          <h2>${word ? "Edit word" : `Add ${categoryLabel(wordFilter)}`}</h2>
           <div class="form-field"><label for="word-category">Word type</label><select id="word-category" name="category">${categoryOptions}</select></div>
           <div class="form-row">
             <div class="form-field"><label for="word-level">CEFR level</label><select id="word-level" name="level">${levelOptions(selectedLevel)}</select></div>
@@ -797,14 +806,14 @@
           <p class="form-error" id="word-error" aria-live="polite"></p>
           <div class="form-actions"><button type="submit" class="button button-primary">${word ? "Save changes" : "Add word"}</button>${word ? '<button type="button" class="button button-quiet" data-action="cancel-word-edit">Cancel</button>' : ""}</div>
         </form>
+        ` : ""}
         <section class="surface list-card">
-          <div class="section-heading"><div><h2>Shared words <span class="muted">(${data.words.length})</span></h2></div></div>
-          <div class="category-tabs" role="group" aria-label="Filter words by type">
-            <button class="category-tab ${wordFilter === "all" ? "active" : ""}" type="button" data-filter="all">All</button>
-            ${CATEGORIES.map((item) => `<button class="category-tab ${wordFilter === item.id ? "active" : ""}" type="button" data-filter="${item.id}">${item.label}</button>`).join("")}
+          <div class="section-heading list-heading">
+            <div><h2>${categoryLabel(wordFilter)} <span class="muted">(${filteredWords.length}${filteredWords.length !== categoryCount ? ` of ${categoryCount}` : ""})</span></h2><p>Words in this category</p></div>
+            <button type="button" class="button button-primary button-small" data-action="add-word">+ Add ${categoryLabel(wordFilter)}</button>
           </div>
-          <div class="word-toolbar"><input id="word-search" type="search" placeholder="Search words…" value="${escapeHtml(searchTerm)}" aria-label="Search words"><select id="word-type-filter" aria-label="Filter word type"><option value="all" ${wordFilter === "all" ? "selected" : ""}>All types</option>${CATEGORIES.map((item) => `<option value="${item.id}" ${wordFilter === item.id ? "selected" : ""}>${item.label}</option>`).join("")}</select><select id="word-level-filter" aria-label="Filter CEFR level"><option value="all" ${levelFilter === "all" ? "selected" : ""}>All levels</option>${levelOptions(levelFilter)}</select><select id="word-chapter-filter" aria-label="Filter Kapitel"><option value="all" ${chapterFilter === "all" ? "selected" : ""}>All Kapitel</option>${chapterOptions(levelFilter === "A2" ? "A2" : "A1", chapterFilter)}</select></div>
-          <div class="word-list">${filteredWords.length ? filteredWords.map(renderWordRow).join("") : '<p class="muted" style="font-size:12px">No words found. Try another search or add one.</p>'}</div>
+          <div class="word-toolbar"><input id="word-search" type="search" placeholder="Search words…" value="${escapeHtml(searchTerm)}" aria-label="Search ${categoryLabel(wordFilter).toLowerCase()}"><select id="word-level-filter" aria-label="Filter CEFR level"><option value="all" ${levelFilter === "all" ? "selected" : ""}>All levels</option>${levelOptions(levelFilter)}</select><select id="word-chapter-filter" aria-label="Filter Kapitel"><option value="all" ${chapterFilter === "all" ? "selected" : ""}>All Kapitel</option>${chapterOptions(levelFilter === "A2" ? "A2" : "A1", chapterFilter)}</select></div>
+          <div class="word-list">${filteredWords.length ? filteredWords.map(renderWordRow).join("") : `<p class="muted empty-list">${categoryCount ? "No words match these filters." : `No ${categoryLabel(wordFilter).toLowerCase()} yet. Add the first word to this category.`}</p>`}</div>
         </section>
       </div>`;
   }
@@ -1007,9 +1016,6 @@
       updateArticleFromGender();
     } else if (event.target.id === "word-article") {
       updateGenderFromArticle();
-    } else if (event.target.id === "word-type-filter") {
-      wordFilter = event.target.value;
-      renderEditor();
     } else if (event.target.id === "word-level-filter") {
       levelFilter = event.target.value;
       if (levelFilter === "A2" && chapterFilter !== "all" && Number(chapterFilter) !== 1) chapterFilter = "all";
@@ -1061,7 +1067,9 @@
       const index = data.words.findIndex((item) => item.id === editingWordId);
       if (index >= 0) data.words[index] = entry;
       else data.words.unshift(entry);
+      wordFilter = category;
       editingWordId = null;
+      isWordFormOpen = false;
       saveData();
       renderEditor();
       showToast(index >= 0 ? "Word updated." : "Word added to your dictionary.");
@@ -1095,12 +1103,21 @@
     else if (action === "go-edit") setView("edit");
     else if (action === "answer") recordAnswer(button.dataset.answer);
     else if (action === "next-word" || action === "skip-word") nextWord();
+    else if (action === "add-word") {
+      editingWordId = null;
+      isWordFormOpen = true;
+      renderEditor();
+      document.querySelector("#word-text").focus();
+    }
     else if (action === "edit-word") {
       editingWordId = button.dataset.id;
+      wordFilter = data.words.find((item) => item.id === editingWordId)?.category || wordFilter;
+      isWordFormOpen = true;
       renderEditor();
       document.querySelector("#word-text").focus();
     } else if (action === "cancel-word-edit") {
       editingWordId = null;
+      isWordFormOpen = false;
       renderEditor();
     } else if (action === "delete-word") {
       const word = data.words.find((item) => item.id === button.dataset.id);
