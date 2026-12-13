@@ -69,6 +69,8 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
 .game-copy { flex: 1; }
 .game-copy h3 { font-size: 15px; margin: 0 0 4px; letter-spacing: -.2px; }
 .game-copy p { margin: 0; font-size: 12px; color: var(--muted); }
+.game-selectors { display: flex; gap: 7px; }
+.game-selectors select { min-width: 92px; padding: 9px 10px; border: 1px solid #e0e5ec; border-radius: 8px; background: white; color: var(--ink); font-size: 11px; }
 .button { border: 0; border-radius: 9px; padding: 11px 16px; font-weight: 700; font-size: 12px; transition: transform .12s, background .15s; }
 .button:hover { transform: translateY(-1px); }
 .button-primary { background: var(--green); color: white; }
@@ -188,10 +190,12 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
   .stat-label { font-size: 9px; }
   .stat-value { font-size: 20px; }
   .stat-detail { font-size: 9px; }
-  .game-option { padding: 15px; gap: 11px; }
+  .game-option { padding: 15px; gap: 11px; flex-wrap: wrap; }
   .game-icon { flex-basis: 41px; height: 41px; }
   .game-copy h3 { font-size: 13px; }
   .game-copy p { font-size: 10px; }
+  .game-selectors { gap: 5px; margin-left: 52px; }
+  .game-selectors select { min-width: 75px; padding: 8px 7px; font-size: 10px; }
   .game-option .button { padding: 10px 12px; }
   .editor-grid, .grammar-layout { grid-template-columns: 1fr; }
   .form-card, .list-card, .grammar-card { padding: 16px; }
