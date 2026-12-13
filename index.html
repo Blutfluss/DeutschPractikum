@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6fa">
+    <title>Wortgarten — German practice</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="supabase-config.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#" data-view="home" aria-label="Wortgarten home">
+          <span class="brand-mark" aria-hidden="true">W</span>
+          <span>wortgarten<span class="brand-period">.</span></span>
+        </a>
+        <div class="profile-chip">
+          <span class="profile-avatar" id="profile-avatar" aria-hidden="true">?</span>
+          <span class="profile-name" id="profile-name">Learner</span>
+          <button class="text-button" type="button" id="change-name">Change name</button>
+          <button class="text-button" type="button" id="account-button">Sign in to sync</button>
+        </div>
+      </header>
+
+      <div class="app-layout">
+        <aside class="sidebar" aria-label="Main navigation">
+          <p class="nav-caption">YOUR SPACE</p>
+          <nav class="main-nav">
+            <button type="button" class="nav-link active" data-view="home"><span class="nav-icon" aria-hidden="true">⌂</span>Start</button>
+            <button type="button" class="nav-link" data-view="grammar"><span class="nav-icon" aria-hidden="true">§</span>Grammatik</button>
+            <button type="button" class="nav-link" data-view="edit"><span class="nav-icon" aria-hidden="true">✎</span>Edit words</button>
+          </nav>
+          <div class="sidebar-note">
+            <span class="note-sparkle" aria-hidden="true">✳</span>
+            <p>Little by little,<br><strong>Wort für Wort.</strong></p>
+          </div>
+        </aside>
+
+        <main class="content" id="main-content" tabindex="-1"></main>
+      </div>
+      <footer class="footer">A little German, every day. <span>Made for curious minds.</span></footer>
+    </div>
+
+    <dialog id="nickname-dialog" class="nickname-dialog">
+      <form method="dialog" id="nickname-form">
+        <div class="dialog-mark" aria-hidden="true">W</div>
+        <p class="eyebrow">WELCOME TO WORTGARTEN</p>
+        <h1>What should we call you?</h1>
+        <p class="muted">Choose a nickname for your profile. Sign in to sync your progress across devices.</p>
+        <label for="nickname-input">Your nickname</label>
+        <input id="nickname-input" name="nickname" maxlength="24" autocomplete="nickname" required placeholder="e.g. Alex">
+        <p class="form-error" id="nickname-error" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button type="button" class="button button-quiet" id="cancel-name">Cancel</button>
+          <button type="submit" class="button button-primary">Let’s go <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="account-dialog" class="nickname-dialog account-dialog">
+      <div class="dialog-mark" aria-hidden="true">↗</div>
+      <p class="eyebrow">YOUR PROGRESS, EVERYWHERE</p>
+      <h1 id="account-heading">Use your game on any device</h1>
+      <p class="muted" id="account-description">Create an account or sign in to sync your words and score.</p>
+      <div id="account-content"></div>
+      <button type="button" class="button button-quiet account-close" id="close-account">Close</button>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
