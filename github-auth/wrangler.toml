@@ -1,5 +1,5 @@
 name = "wortgarten-github-auth"
-# Workers Builds must use github-auth as the root directory to find this config.
+# From the repository root, Workers Builds must pass --config github-auth/wrangler.toml.
 main = "worker.js"
 compatibility_date = "2026-12-13"
 workers_dev = true
