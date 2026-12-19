@@ -25,7 +25,7 @@ Live writes require a GitHub App and a Cloudflare Worker. Do not use a personal 
 3. From the `github-auth` directory, set the App client secret as a Cloudflare Worker secret with `npx wrangler secret put GITHUB_APP_CLIENT_SECRET`, then deploy with `npx wrangler deploy`. Never put the client secret or a write token in this repository.
 4. After the Worker is deployed, open **Shared list** in the game and enter its HTTPS `workers.dev` URL. Connect GitHub and authorize the App. Use the same GitHub account on other devices; sign in again after closing or reloading the page.
 
-For Cloudflare Workers Builds, set the Worker project's **Root directory** to `github-auth` in **Settings → Build → Build Configuration**. The Wrangler config is in that folder, and the `npx wrangler preview` command must run from there to find it.
+For Cloudflare Workers Builds, open **Workers & Pages → wortgarten-github-auth → Settings → Build → Build Configuration**. Set **Root directory** to `.` (the repository root) and **Preview command** to `npx wrangler@4.176.0 preview --config github-auth/wrangler.toml`. The config path is relative to the root directory, so the explicit path is required from the repository root. Alternatively, set **Root directory** to `github-auth` and use `npx wrangler@4.176.0 preview` without `--config`.
 
 The Worker exchanges the OAuth code using the secret stored server-side. The short-lived GitHub access and refresh tokens exist only in page memory, never in `localStorage`; reauthorization is required after a reload. The Worker accepts requests only from the Pages origin and uses PKCE and state validation. GitHub App installation scope limits writes to the selected repository. GitHub records the author of each public data commit.
 
