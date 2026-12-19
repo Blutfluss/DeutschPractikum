@@ -1,36 +1,31 @@
 # Wortgarten — German practice
 
-A browser-playable German vocabulary and grammar game. Open `index.html` in a modern browser; no build step or account is required.
+A browser-playable German vocabulary and grammar game. The game reads the shared vocabulary and grammar from [`data/shared-data.json`](data/shared-data.json). Nickname, score, answers, and local editor changes are stored only in each browser.
 
 ## What’s included
 
-- A first-visit nickname prompt and a personal start page with score, right/wrong answer counts, and accuracy.
 - The **Find the gender** game, with `Der`, `Die`, `Das`, and article-less (`-`) answers. Correct answers award one point.
-- A shared word list organized into separate Nomen, Verben, Adjektive, and Andere Wörter views. Each category has its own searchable list and add-word flow; lists can also be filtered by CEFR level and Kapitel. Each word can be assigned a level (A1 or A2) and Kapitel (A1: 1–16; A2: 1). Nouns can be assigned a gender/article and plural form/article.
-- The gender game can be practiced for an individual A1 chapter, one of four A1 chapter groups (1–4, 5–8, 9–12, or 13–16), all A1 chapters together, or A2 Kapitel 1. Questions and available-word counts use the selected scope.
-- Add, edit, and delete grammar notes.
+- A first-visit nickname prompt and a personal start page with score, answer counts, and accuracy.
+- A word editor with Nomen, Verben, Adjektive, and Andere Wörter categories; search and CEFR/Kapitel filters; A1 chapters 1–16 and A2 Kapitel 1. Nouns also support gender, article, and plural.
+- Grammar notes with add, edit, and delete controls.
+- Game practice for an A1 chapter, A1 chapter groups, all A1 chapters, or A2 Kapitel 1.
 
-## Player privacy and saved progress
+## Local editor and manual publishing
 
-The game always saves a local copy in browser storage. Nickname and score remain local to the browser. Vocabulary and grammar are shared publicly in [`data/shared-data.json`](data/shared-data.json); edits are committed to this public repository under the connected GitHub account. Do not add private or identifying information to words or grammar notes. Local changes remain available if GitHub is unavailable and are published after reconnecting.
+The GitHub Pages site is game-only: the vocabulary editor and grammar editing controls are available only when running the project locally. The local editor is a working copy, not an online write interface. It saves changes in the current browser; it does not write to GitHub and needs no Cloudflare Worker.
 
-Existing browser-local words and grammar are merged by ID with the public list on first load; local entries take precedence when IDs match. Later loads use the public list, keeping any unsent local edits. Deletions are retained locally until they can be published.
+1. Start a local static web server in the repository directory (for example `python -m http.server 8000`) and open `http://localhost:8000`. The local editor is enabled only on `localhost`.
+2. In **Edit words**, choose a category, fill in the word and its level/Kapitel (and noun details when applicable), then select **Add word**. In **Grammatik**, fill in the rule title and explanation, then select **Add rule**. Changes are saved in that browser.
+3. Select the single **Download dataset** button in the header. The exported `shared-data.json` contains the exact `{ "words": [...], "grammar": [...] }` format the game reads. Keep IDs unique; every word needs a category, German word, level (`A1` or `A2`), and valid chapter. Nouns also need a matching gender and article. Grammar notes need an ID, title, and body.
+4. Replace the repository file `data/shared-data.json` with the downloaded file. Review the diff, then manually commit and push it to `main` (or create a pull request).
+5. The GitHub Actions Pages workflow publishes the new shared list with the site. Nicknames and scores are never included in the exported file.
 
-### Enable public GitHub edits
+The next time the published site loads, everyone gets the updated shared list. There is no editor UI on the GitHub Pages site. Nicknames and scores remain local to each player’s browser.
 
-Live writes require a GitHub App and a Cloudflare Worker. Do not use a personal access token or an OAuth App with `public_repo`: that scope grants write access to every public repository the authorizing user can access.
+## Player data and local development
 
-1. Register a **GitHub App**. Set its homepage and user authorization callback URL to `https://blutfluss.github.io/DeutschPractikum/`. Grant only **Contents: read and write**, install it only on `Blutfluss/DeutschPractikum`, and enable user authorization. The GitHub App's callback URL must match exactly.
-2. In `github-auth/wrangler.toml`, set `GITHUB_APP_CLIENT_ID` to the App's client ID. Keep `APP_ORIGIN` and `APP_REDIRECT_URI` matched to the published Pages site.
-3. From the `github-auth` directory, set the App client secret as a Cloudflare Worker secret with `npx wrangler secret put GITHUB_APP_CLIENT_SECRET`, then deploy with `npx wrangler deploy`. Never put the client secret or a write token in this repository.
-4. After the Worker is deployed, open **Shared list** in the game and enter its HTTPS `workers.dev` URL. Connect GitHub and authorize the App. Use the same GitHub account on other devices; sign in again after closing or reloading the page.
+Nickname and progress remain in browser storage and are not shared across browsers or devices. On startup, the app merges saved local vocabulary/grammar with the published file by ID, preserving local additions and edits rather than replacing them with only the downloaded list. If the public file cannot be loaded, the current browser copy remains available. Before clearing browser storage or changing browsers/origins, use **Download dataset** in that same browser and keep the exported backup.
 
-The Worker exchanges the OAuth code using the secret stored server-side. The short-lived GitHub access and refresh tokens exist only in page memory, never in `localStorage`; reauthorization is required after a reload. The Worker accepts requests only from the Pages origin and uses PKCE and state validation. GitHub App installation scope limits writes to the selected repository. GitHub records the author of each public data commit.
+To play locally with the shared data file, use the same local server command above. Opening `index.html` directly may prevent the browser from loading the JSON dataset.
 
-GitHub Pages hosts the app and public dataset. Without the GitHub App and Worker setup, the game still works with a browser-local copy, but edits will not be shared. Existing saved words without level or Kapitel metadata are kept and assigned to A1, Kapitel 1.
-
-The included GitHub Actions workflow publishes the site after changes reach `main`.
-
-## Local development
-
-Open `index.html` directly or serve this folder with any static web server. The game has no build step.
+The `github-auth` Worker source remains as legacy code, but this workflow does not use it. Future online accounts and shared edits will require a hosted authentication and data service; the preferred future path is a managed provider, not a requirement for users to configure Wrangler.

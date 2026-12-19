@@ -3,11 +3,10 @@
 
   const STORAGE_KEY = "wortgarten.browser-data.v1";
   const EDITOR_PREFERENCES_KEY = "wortgarten.editor-preferences.v1";
-  const GITHUB_SETTINGS_KEY = "wortgarten.github-settings.v1";
-  const GITHUB_SYNC_STATE_KEY = "wortgarten.github-sync-state.v1";
-  const GITHUB_REPOSITORY = "Blutfluss/DeutschPractikum";
+  const DATA_BASELINE_KEY = "wortgarten.published-data.v1";
+  const LEGACY_GITHUB_SYNC_STATE_KEY = "wortgarten.github-sync-state.v1";
   const SHARED_DATA_PATH = "data/shared-data.json";
-  const GITHUB_API_BASE = `https://api.github.com/repos/${GITHUB_REPOSITORY}`;
+  const LOCAL_EDITOR_ENABLED = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
   const CATEGORIES = [
     { id: "noun", label: "Nomen" },
     { id: "verb", label: "Verben" },
@@ -44,19 +43,11 @@
 
   const main = document.querySelector("#main-content");
   const dialog = document.querySelector("#nickname-dialog");
-  const githubDialog = document.querySelector("#github-sharing-dialog");
   const nicknameForm = document.querySelector("#nickname-form");
   const nicknameInput = document.querySelector("#nickname-input");
   const nicknameError = document.querySelector("#nickname-error");
-  const githubSharingForm = document.querySelector("#github-sharing-form");
-  const githubSharingError = document.querySelector("#github-sharing-error");
   const toast = document.querySelector("#toast");
   let toastTimer;
-  let githubSaveTimer;
-  let githubSaveQueue = Promise.resolve();
-  let githubAccessToken = null;
-  let githubRefreshToken = null;
-  let githubTokenExpiresAt = 0;
   let activeView = "home";
   let editingWordId = null;
   let editingGrammarId = null;
@@ -154,36 +145,28 @@
       return false;
     }
   })();
-  const githubSettings = readStoredObject(GITHUB_SETTINGS_KEY) || { workerUrl: "" };
-  const savedGithubState = readStoredObject(GITHUB_SYNC_STATE_KEY);
-  const githubSyncState = {
-    initialized: Boolean(savedGithubState?.initialized),
-    pending: Boolean(savedGithubState?.pending),
-    baseData: savedGithubState?.baseData || null,
-    deletedWordIds: Array.isArray(savedGithubState?.deletedWordIds) ? savedGithubState.deletedWordIds : [],
-    deletedGrammarIds: Array.isArray(savedGithubState?.deletedGrammarIds) ? savedGithubState.deletedGrammarIds : []
-  };
-  let localRevision = 0;
+  const savedBaseline = readStoredObject(DATA_BASELINE_KEY);
+  const legacySyncState = readStoredObject(LEGACY_GITHUB_SYNC_STATE_KEY);
+  const datasetState = { baseData: savedBaseline?.baseData || legacySyncState?.baseData || null };
   let data = loadData();
+  let datasetReady = hadSavedData;
   loadEditorPreferences();
 
-  for (const key of ["wortgarten.supabase-config.v1", "wortgarten.supabase-session.v1", "wortgarten.supabase-sync-state.v1"]) {
+  for (const key of [
+    "wortgarten.supabase-config.v1",
+    "wortgarten.supabase-session.v1",
+    "wortgarten.supabase-sync-state.v1"
+  ]) {
     try {
       localStorage.removeItem(key);
     } catch (error) {
-      console.warn("Could not remove obsolete cloud credentials.", error);
+      console.warn("Could not remove obsolete cloud sync data.", error);
     }
   }
 
-  if (!githubSyncState.initialized && hadSavedData) githubSyncState.pending = true;
-
-  function setGithubStatus(message) {
-    const status = document.querySelector("#github-sync-status");
+  function setDataStatus(message) {
+    const status = document.querySelector("#data-status");
     if (status) status.textContent = message;
-  }
-
-  function githubErrorMessage(error) {
-    return error instanceof Error ? error.message : "An unexpected GitHub error occurred.";
   }
 
   function persistLocalData() {
@@ -197,20 +180,23 @@
     }
   }
 
-  function persistGithubSyncState() {
+  function persistDatasetState() {
     try {
-      localStorage.setItem(GITHUB_SYNC_STATE_KEY, JSON.stringify(githubSyncState));
+      localStorage.setItem(DATA_BASELINE_KEY, JSON.stringify({ baseData: datasetState.baseData }));
+      return true;
     } catch (error) {
-      console.error("Could not save the shared-list sync state.", error);
+      console.error("Could not save the published data baseline.", error);
+      return false;
     }
   }
 
   function sharedDataFrom(source) {
+    if (!source || typeof source !== "object" || !Array.isArray(source.words) || !Array.isArray(source.grammar)) {
+      throw new Error("The shared data file must contain words and grammar arrays.");
+    }
     return {
-      words: Array.isArray(source?.words) ? source.words.map(normalizeWord) : [],
-      grammar: Array.isArray(source?.grammar)
-        ? source.grammar.filter((rule) => rule && typeof rule.id === "string" && typeof rule.title === "string" && typeof rule.body === "string")
-        : []
+      words: source.words.map(normalizeWord),
+      grammar: source.grammar
     };
   }
 
@@ -238,348 +224,107 @@
     return Array.from(merged.values());
   }
 
-  function mergeSharedData(remoteData, baseData = githubSyncState.baseData) {
-    const local = currentSharedData();
-    const merged = baseData
-      ? {
-          words: mergeChangedEntries(baseData.words, local.words, remoteData.words, githubSyncState.deletedWordIds),
-          grammar: mergeChangedEntries(baseData.grammar, local.grammar, remoteData.grammar, githubSyncState.deletedGrammarIds)
-        }
-      : {
-          words: mergeInitialEntries(local.words, remoteData.words),
-          grammar: mergeInitialEntries(local.grammar, remoteData.grammar)
-        };
-    return sharedDataFrom(merged);
-  }
-
-  function applySharedData(sharedData) {
-    data.words = sharedData.words;
-    data.grammar = sharedData.grammar;
-  }
-
-  function encodeBase64Utf8(value) {
-    const bytes = new TextEncoder().encode(value);
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-    }
-    return btoa(binary);
-  }
-
-  function decodeBase64Utf8(value) {
-    const binary = atob(value.replace(/\s/g, ""));
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    return new TextDecoder().decode(bytes);
-  }
-
-  async function githubApi(path, { method = "GET", body, token } = {}) {
-    const response = await fetch(`${GITHUB_API_BASE}${path}`, {
-      method,
-      headers: {
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(body === undefined ? {} : { "Content-Type": "application/json" })
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      cache: "no-store"
-    });
-    const responseText = await response.text();
-    let result = null;
-    if (responseText) {
-      try {
-        result = JSON.parse(responseText);
-      } catch {
-        throw new Error("GitHub returned an unreadable response.");
-      }
-    }
-    if (!response.ok) {
-      const error = new Error(result?.message || `GitHub request failed (${response.status}).`);
-      error.status = response.status;
-      throw error;
-    }
-    return result;
-  }
-
   async function readPublishedDataset() {
     const response = await fetch(new URL(SHARED_DATA_PATH, document.baseURI), { cache: "no-store" });
     if (!response.ok) throw new Error(`Could not load the public list (${response.status}).`);
-    return sharedDataFrom(await response.json());
+    return validateDataset(await response.json());
   }
 
-  async function readGitHubDataset(token) {
-    const file = await githubApi(`/contents/${SHARED_DATA_PATH}?ref=main`, { token });
-    if (file.encoding !== "base64" || typeof file.content !== "string") {
-      throw new Error("The shared list file has an unsupported format.");
-    }
-    return { data: sharedDataFrom(JSON.parse(decodeBase64Utf8(file.content))), sha: file.sha };
-  }
-
-  function saveData(syncSharedData = true) {
-    if (syncSharedData) {
-      localRevision += 1;
-      githubSyncState.pending = true;
-      persistGithubSyncState();
-    }
+  function saveData() {
     persistLocalData();
-    if (syncSharedData) scheduleGithubSave();
   }
 
   async function loadSharedDataset() {
     try {
       const remote = await readPublishedDataset();
-      const shouldMigrateLocal = !githubSyncState.initialized && hadSavedData;
-      const hadPendingChanges = githubSyncState.pending || shouldMigrateLocal;
-      if (hadPendingChanges) {
-        const merged = mergeSharedData(remote, shouldMigrateLocal ? null : githubSyncState.baseData);
-        applySharedData(merged);
-        githubSyncState.pending = !sameValue(merged, remote) ||
-          githubSyncState.deletedWordIds.length > 0 ||
-          githubSyncState.deletedGrammarIds.length > 0;
+      const base = datasetState.baseData;
+      if (base) {
+        const deletedWords = base.words.filter((word) => !data.words.some((local) => local.id === word.id)).map((word) => word.id);
+        const deletedGrammar = base.grammar.filter((rule) => !data.grammar.some((local) => local.id === rule.id)).map((rule) => rule.id);
+        data.words = mergeChangedEntries(base.words, data.words, remote.words, deletedWords);
+        data.grammar = mergeChangedEntries(base.grammar, data.grammar, remote.grammar, deletedGrammar);
+      } else if (hadSavedData) {
+        const local = currentSharedData();
+        data.words = mergeInitialEntries(local.words, remote.words);
+        data.grammar = mergeInitialEntries(local.grammar, remote.grammar);
       } else {
-        applySharedData(remote);
+        data.words = remote.words;
+        data.grammar = remote.grammar;
       }
-      githubSyncState.baseData = remote;
-      githubSyncState.initialized = true;
-      persistGithubSyncState();
-      persistLocalData();
+      datasetState.baseData = remote;
+      datasetReady = true;
+      const localDataSaved = persistLocalData();
+      const baselineSaved = localDataSaved && persistDatasetState();
+      if (baselineSaved && localDataSaved) {
+        try {
+          localStorage.removeItem(LEGACY_GITHUB_SYNC_STATE_KEY);
+        } catch (error) {
+          console.warn("Could not remove the legacy shared-list sync state.", error);
+        }
+      }
       render();
-      setGithubStatus(githubSyncState.pending ? "Local edits · connect to publish" : "Public list loaded");
-      if (githubSyncState.pending && githubAccessToken) scheduleGithubSave();
+      setDataStatus("Public list loaded · edits stay local");
     } catch (error) {
-      setGithubStatus("Using local copy");
+      setDataStatus("Could not load public data · using this browser’s copy");
       console.warn("Could not load the public Wortgarten list.", error);
     }
   }
 
-  async function githubWorkerRequest(path, body) {
-    if (!githubSettings.workerUrl) throw new Error("Enter the Cloudflare Worker URL first.");
-    let workerUrl;
-    try {
-      workerUrl = new URL(githubSettings.workerUrl);
-    } catch {
-      throw new Error("The saved Cloudflare Worker URL is invalid.");
-    }
-    if (workerUrl.protocol !== "https:" || workerUrl.username || workerUrl.password || workerUrl.pathname !== "/") {
-      throw new Error("The saved Cloudflare Worker URL must be an HTTPS origin.");
-    }
-    const response = await fetch(`${workerUrl.origin}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      cache: "no-store"
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(result?.error || `Authorization service failed (${response.status}).`);
-    return result;
-  }
-
-  function randomBase64Url(bytes) {
-    const value = crypto.getRandomValues(new Uint8Array(bytes));
-    return encodeBase64Url(value);
-  }
-
-  function encodeBase64Url(bytes) {
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-    }
-    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  }
-
-  function githubRedirectUri() {
-    return `${window.location.origin}${window.location.pathname}`;
-  }
-
-  async function startGithubAuthorization() {
-    githubSharingError.textContent = "";
-    if (!githubSharingForm.reportValidity()) return;
-    const workerUrl = document.querySelector("#github-worker-url").value.trim().replace(/\/+$/, "");
-    let parsedWorkerUrl;
-    try {
-      parsedWorkerUrl = new URL(workerUrl);
-    } catch {
-      githubSharingError.textContent = "Enter a valid Cloudflare Worker URL.";
-      return;
-    }
-    if (
-      parsedWorkerUrl.protocol !== "https:" ||
-      parsedWorkerUrl.username ||
-      parsedWorkerUrl.password ||
-      parsedWorkerUrl.pathname !== "/" ||
-      parsedWorkerUrl.search ||
-      parsedWorkerUrl.hash
-    ) {
-      githubSharingError.textContent = "Enter the HTTPS origin of your Cloudflare Worker.";
-      return;
-    }
-    githubSettings.workerUrl = parsedWorkerUrl.origin;
-    try {
-      localStorage.setItem(GITHUB_SETTINGS_KEY, JSON.stringify(githubSettings));
-      setGithubStatus("Connecting to GitHub…");
-      const workerConfig = await githubWorkerRequest("/config");
-      if (!workerConfig?.clientId || workerConfig.redirectUri !== githubRedirectUri()) {
-        throw new Error("The Worker GitHub App settings do not match this site’s callback URL.");
+  function validateDataset(dataset) {
+    const shared = sharedDataFrom(dataset);
+    const ids = new Set();
+    for (const word of shared.words) {
+      if (
+        !word || typeof word.id !== "string" || !word.id.trim() || ids.has(word.id) ||
+        !CATEGORIES.some((category) => category.id === word.category) ||
+        typeof word.word !== "string" || !word.word.trim() ||
+        !LEVELS.includes(word.level) ||
+        !Number.isInteger(Number(word.chapter)) ||
+        !chaptersForLevel(word.level).includes(Number(word.chapter))
+      ) {
+        throw new Error("Every word needs a unique ID, valid category, word, CEFR level, and chapter.");
       }
-      const state = randomBase64Url(32);
-      const verifier = randomBase64Url(32);
-      const challenge = encodeBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-      sessionStorage.setItem("wortgarten.github-oauth-state.v1", state);
-      sessionStorage.setItem("wortgarten.github-oauth-verifier.v1", verifier);
-      const authorizationUrl = new URL("https://github.com/login/oauth/authorize");
-      authorizationUrl.searchParams.set("client_id", workerConfig.clientId);
-      authorizationUrl.searchParams.set("redirect_uri", workerConfig.redirectUri);
-      authorizationUrl.searchParams.set("state", state);
-      authorizationUrl.searchParams.set("code_challenge", challenge);
-      authorizationUrl.searchParams.set("code_challenge_method", "S256");
-      authorizationUrl.searchParams.set("scope", "offline_access");
-      window.location.assign(authorizationUrl);
+      ids.add(word.id);
+      if (word.category === "noun" && (
+        !Object.prototype.hasOwnProperty.call(GENDERS, word.gender) ||
+        !ANSWERS.includes(word.article) ||
+        GENDERS[word.gender].article !== word.article
+      )) {
+        throw new Error(`Check the article and gender for “${word.word}”.`);
+      }
+    }
+    const grammarIds = new Set();
+    for (const rule of shared.grammar) {
+      if (
+        !rule || typeof rule.id !== "string" || !rule.id.trim() || grammarIds.has(rule.id) ||
+        typeof rule.title !== "string" || !rule.title.trim() ||
+        typeof rule.body !== "string" || !rule.body.trim()
+      ) {
+        throw new Error("Every grammar rule needs a unique ID, title, and explanation.");
+      }
+      grammarIds.add(rule.id);
+    }
+    return shared;
+  }
+
+  function exportDataset() {
+    if (!datasetReady) {
+      showToast("Public data is not loaded. Start a local web server and reload.");
+      return;
+    }
+    try {
+      const dataset = validateDataset({ words: data.words, grammar: data.grammar });
+      const blob = new Blob([`${JSON.stringify(dataset, null, 2)}\n`], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "shared-data.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast("Downloaded shared-data.json.");
     } catch (error) {
-      githubSharingError.textContent = githubErrorMessage(error);
-      setGithubStatus("Local edits only");
-    }
-  }
-
-  async function refreshGithubToken() {
-    if (!githubAccessToken || !githubRefreshToken) throw new Error("Reconnect GitHub to publish your local edits.");
-    if (githubTokenExpiresAt > Date.now() + 30_000) return;
-    const refreshed = await githubWorkerRequest("/oauth/token", {
-      grant_type: "refresh_token",
-      refresh_token: githubRefreshToken
-    });
-    if (!refreshed?.access_token) throw new Error("GitHub authorization expired. Reconnect to publish your local edits.");
-    githubAccessToken = refreshed.access_token;
-    githubRefreshToken = refreshed.refresh_token || githubRefreshToken;
-    githubTokenExpiresAt = Date.now() + Number(refreshed.expires_in || 28800) * 1000;
-  }
-
-  async function handleGithubCallback() {
-    const parameters = new URLSearchParams(window.location.search);
-    const code = parameters.get("code");
-    if (!code && !parameters.has("error")) return;
-    const state = parameters.get("state");
-    const expectedState = sessionStorage.getItem("wortgarten.github-oauth-state.v1");
-    const verifier = sessionStorage.getItem("wortgarten.github-oauth-verifier.v1");
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
-    sessionStorage.removeItem("wortgarten.github-oauth-state.v1");
-    sessionStorage.removeItem("wortgarten.github-oauth-verifier.v1");
-    if (parameters.has("error")) {
-      setGithubStatus("Local edits only");
-      showToast("GitHub authorization was not completed.");
-      return;
-    }
-    if (!code || !state || state !== expectedState || !verifier) {
-      setGithubStatus("Local edits only");
-      showToast("GitHub sign-in could not be verified. Connect again.");
-      return;
-    }
-    try {
-      setGithubStatus("Finishing GitHub sign-in…");
-      const workerConfig = await githubWorkerRequest("/config");
-      const session = await githubWorkerRequest("/oauth/token", {
-        grant_type: "authorization_code",
-        code,
-        code_verifier: verifier,
-        redirect_uri: workerConfig.redirectUri
-      });
-      if (!session?.access_token) throw new Error("GitHub did not return an access token.");
-      githubAccessToken = session.access_token;
-      githubRefreshToken = session.refresh_token || null;
-      githubTokenExpiresAt = Date.now() + Number(session.expires_in || 28800) * 1000;
-      document.querySelector("#github-account-state").textContent = "Connected to GitHub for this browser session. Your edits will be public.";
-      await publishSharedDataset();
-      if (githubDialog.open) githubDialog.close();
-      showToast("Connected to GitHub.");
-    } catch (error) {
-      setGithubStatus("Local edits only");
-      showToast(`GitHub sign-in failed: ${githubErrorMessage(error)}`);
-    }
-  }
-
-  async function publishSharedDataset() {
-    await refreshGithubToken();
-    setGithubStatus("Publishing public edits…");
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const revision = localRevision;
-      const latest = await readGitHubDataset(githubAccessToken);
-      const needsPublish = githubSyncState.pending ||
-        githubSyncState.deletedWordIds.length > 0 ||
-        githubSyncState.deletedGrammarIds.length > 0;
-      const merged = needsPublish ? mergeSharedData(latest.data, githubSyncState.baseData) : latest.data;
-      if (revision !== localRevision) continue;
-      const hasDeletions = githubSyncState.deletedWordIds.length > 0 || githubSyncState.deletedGrammarIds.length > 0;
-      if (sameValue(merged, latest.data) && !hasDeletions) {
-        githubSyncState.baseData = latest.data;
-        githubSyncState.pending = false;
-        persistGithubSyncState();
-        applySharedData(latest.data);
-        persistLocalData();
-        setGithubStatus("Public list is up to date");
-        return;
-      }
-      try {
-        await githubApi(`/contents/${SHARED_DATA_PATH}`, {
-          method: "PUT",
-          token: githubAccessToken,
-          body: {
-            message: "Update shared vocabulary and grammar",
-            sha: latest.sha,
-            content: encodeBase64Utf8(`${JSON.stringify(merged, null, 2)}\n`)
-          }
-        });
-        githubSyncState.baseData = merged;
-        githubSyncState.deletedWordIds = [];
-        githubSyncState.deletedGrammarIds = [];
-        githubSyncState.pending = revision !== localRevision;
-        if (revision === localRevision) applySharedData(merged);
-        persistGithubSyncState();
-        persistLocalData();
-        setGithubStatus(githubSyncState.pending ? "More local edits · publishing…" : "Saved publicly");
-        if (githubSyncState.pending) scheduleGithubSave();
-        return;
-      } catch (error) {
-        if (error.status === 409 && attempt < 2) continue;
-        throw error;
-      }
-    }
-    throw new Error("The public list changed repeatedly. Try publishing again.");
-  }
-
-  function scheduleGithubSave() {
-    if (!githubSyncState.pending) return;
-    if (!githubAccessToken) {
-      setGithubStatus("Saved locally · connect to publish");
-      return;
-    }
-    setGithubStatus("Saved locally · publishing…");
-    clearTimeout(githubSaveTimer);
-    githubSaveTimer = setTimeout(() => {
-      githubSaveQueue = githubSaveQueue
-        .catch(() => {})
-        .then(publishSharedDataset)
-        .catch((error) => {
-          setGithubStatus("Saved locally · publish failed");
-          showToast(`Saved locally; publishing failed: ${githubErrorMessage(error)}`);
-        });
-    }, 350);
-  }
-
-  async function syncFromGitHub() {
-    await refreshGithubToken();
-    const remote = await readGitHubDataset(githubAccessToken);
-    if (githubSyncState.pending) {
-      const merged = mergeSharedData(remote.data, githubSyncState.baseData);
-      applySharedData(merged);
-      githubSyncState.baseData = remote.data;
-      persistGithubSyncState();
-      await publishSharedDataset();
-    } else {
-      applySharedData(remote.data);
-      githubSyncState.baseData = remote.data;
-      persistGithubSyncState();
-      persistLocalData();
-      render();
-      setGithubStatus("Public list is up to date");
+      console.error("Could not export the Wortgarten dataset.", error);
+      showToast(error instanceof Error ? error.message : "Could not export the dataset.");
     }
   }
 
@@ -680,6 +425,7 @@
   }
 
   function setView(view) {
+    if (view === "edit" && !LOCAL_EDITOR_ENABLED) return;
     activeView = view;
     document.querySelectorAll(".nav-link").forEach((button) => {
       button.classList.toggle("active", button.dataset.view === view);
@@ -689,12 +435,13 @@
   }
 
   function render() {
+    if (activeView === "edit" && !LOCAL_EDITOR_ENABLED) activeView = "home";
     syncProfile();
     document.querySelectorAll(".nav-link").forEach((button) => {
       button.classList.toggle("active", button.dataset.view === (activeView === "game" ? "home" : activeView));
     });
     if (activeView === "game") renderGame();
-    else if (activeView === "edit") renderEditor();
+    else if (activeView === "edit" && LOCAL_EDITOR_ENABLED) renderEditor();
     else if (activeView === "grammar") renderGrammar();
     else renderHome();
   }
@@ -797,7 +544,9 @@
     });
     const categoryCount = data.words.filter((item) => item.category === wordFilter).length;
     main.innerHTML = `
-      <div class="page-heading"><div><p class="eyebrow">SHARED PUBLIC DICTIONARY</p><h1>Edit words</h1><p>Changes to words and grammar are shared with everyone and committed under your GitHub account.</p></div></div>
+      <div class="page-heading">
+        <div><p class="eyebrow">LOCAL EDITOR · PUBLIC DATASET</p><h1>Edit words</h1><p>Add or edit vocabulary here. Changes stay in this browser until you download the dataset and update GitHub.</p></div>
+      </div>
       <div class="category-tabs" role="group" aria-label="Vocabulary categories">
         ${CATEGORIES.map((item) => {
           const count = data.words.filter((entry) => entry.category === item.id).length;
@@ -850,17 +599,19 @@
 
   function renderGrammar() {
     const rules = data.grammar.filter((rule) => `${rule.title} ${rule.body}`.toLowerCase().includes(grammarFilter.toLowerCase()));
-    const rule = data.grammar.find((item) => item.id === editingGrammarId) || null;
+    const rule = LOCAL_EDITOR_ENABLED ? data.grammar.find((item) => item.id === editingGrammarId) || null : null;
     main.innerHTML = `
-      <div class="page-heading"><div><p class="eyebrow">LEARN THE PATTERNS</p><h1>Grammatik</h1><p>A shared collection of rules, tips, and examples.</p></div></div>
-      <div class="grammar-layout">
-        <form class="surface form-card" id="grammar-form">
+      <div class="page-heading">
+        <div><p class="eyebrow">${LOCAL_EDITOR_ENABLED ? "LOCAL EDITOR · PUBLIC DATASET" : "LEARN THE PATTERNS"}</p><h1>Grammatik</h1><p>${LOCAL_EDITOR_ENABLED ? "Add or edit grammar notes here. Download the dataset to prepare your GitHub update." : "A shared collection of German grammar rules and examples."}</p></div>
+      </div>
+      <div class="grammar-layout ${LOCAL_EDITOR_ENABLED ? "" : "list-only"}">
+        ${LOCAL_EDITOR_ENABLED ? `<form class="surface form-card" id="grammar-form">
           <h2>${rule ? "Edit grammar rule" : "Add a grammar rule"}</h2>
           <div class="form-field"><label for="grammar-title">Rule or topic</label><input id="grammar-title" name="title" maxlength="100" required value="${escapeHtml(rule?.title || "")}" placeholder="e.g. Noun gender"></div>
           <div class="form-field"><label for="grammar-body">Explanation / example</label><textarea id="grammar-body" name="body" maxlength="1000" required placeholder="Write a short explanation or example…">${escapeHtml(rule?.body || "")}</textarea></div>
           <p class="form-error" id="grammar-error" aria-live="polite"></p>
           <div class="form-actions"><button type="submit" class="button button-primary">${rule ? "Save changes" : "Add rule"}</button>${rule ? '<button type="button" class="button button-quiet" data-action="cancel-grammar-edit">Cancel</button>' : ""}</div>
-        </form>
+        </form>` : ""}
         <section class="surface grammar-card">
           <div class="section-heading"><div><h2>Shared grammar notes <span class="muted">(${data.grammar.length})</span></h2></div></div>
           <div class="word-toolbar"><input id="grammar-search" type="search" placeholder="Search your rules…" aria-label="Search grammar rules" value="${escapeHtml(grammarFilter)}"></div>
@@ -870,7 +621,10 @@
   }
 
   function renderGrammarRow(rule) {
-    return `<article class="grammar-row"><div class="grammar-symbol" aria-hidden="true">§</div><div class="grammar-row-copy"><h3>${escapeHtml(rule.title)}</h3><p>${escapeHtml(rule.body)}</p></div><div class="row-actions"><button type="button" class="icon-button" data-action="edit-grammar" data-id="${escapeHtml(rule.id)}" aria-label="Edit ${escapeHtml(rule.title)}">Edit</button><button type="button" class="icon-button delete" data-action="delete-grammar" data-id="${escapeHtml(rule.id)}" aria-label="Delete ${escapeHtml(rule.title)}">Delete</button></div></article>`;
+    const actions = LOCAL_EDITOR_ENABLED
+      ? `<div class="row-actions"><button type="button" class="icon-button" data-action="edit-grammar" data-id="${escapeHtml(rule.id)}" aria-label="Edit ${escapeHtml(rule.title)}">Edit</button><button type="button" class="icon-button delete" data-action="delete-grammar" data-id="${escapeHtml(rule.id)}" aria-label="Delete ${escapeHtml(rule.title)}">Delete</button></div>`
+      : "";
+    return `<article class="grammar-row"><div class="grammar-symbol" aria-hidden="true">§</div><div class="grammar-row-copy"><h3>${escapeHtml(rule.title)}</h3><p>${escapeHtml(rule.body)}</p></div>${actions}</article>`;
   }
 
   function startGame() {
@@ -904,7 +658,7 @@
     data.lastAnswerCorrect = correct;
     data.lastSelectedArticle = article;
     answerLocked = true;
-    saveData(false);
+    saveData();
     render();
   }
 
@@ -930,30 +684,19 @@
     nicknameInput.focus();
   }
 
-  function showGithubSharingDialog() {
-    document.querySelector("#github-worker-url").value = githubSettings.workerUrl || "";
-    document.querySelector("#github-worker-url").disabled = Boolean(githubAccessToken);
-    document.querySelector("#github-account-state").textContent = githubAccessToken
-      ? "Connected for this browser session. Public edits are committed to GitHub under your account."
-      : "Connect with the Cloudflare Worker to authorize public edits. Your GitHub token stays in memory and is cleared when you close or reload this page.";
-    document.querySelector("#github-connect").textContent = githubAccessToken ? "Publish / refresh" : "Connect GitHub";
-    document.querySelector("#github-disconnect").hidden = !githubAccessToken;
-    githubSharingError.textContent = "";
-    if (!githubDialog.open) githubDialog.showModal();
-  }
-
-  function disconnectGithub() {
-    githubAccessToken = null;
-    githubRefreshToken = null;
-    githubTokenExpiresAt = 0;
-    clearTimeout(githubSaveTimer);
-    setGithubStatus(githubSyncState.pending ? "Saved locally · connect to publish" : "Public list loaded");
-    showGithubSharingDialog();
-  }
-
   document.querySelectorAll(".nav-link").forEach((button) => {
     button.addEventListener("click", () => setView(button.dataset.view));
   });
+  const editorNavLink = document.querySelector('.nav-link[data-view="edit"]');
+  const exportDatasetButton = document.querySelector("#export-dataset");
+  if (LOCAL_EDITOR_ENABLED) {
+    editorNavLink.hidden = false;
+    exportDatasetButton.hidden = false;
+    exportDatasetButton.addEventListener("click", exportDataset);
+  } else {
+    editorNavLink.remove();
+    exportDatasetButton.remove();
+  }
   document.querySelector(".brand").addEventListener("click", (event) => {
     event.preventDefault();
     setView("home");
@@ -969,44 +712,13 @@
       return;
     }
     data.profile.nickname = nickname.slice(0, 24);
-    saveData(false);
+    saveData();
     dialog.close();
     render();
   });
   dialog.addEventListener("cancel", (event) => {
     if (!data.profile.nickname) event.preventDefault();
   });
-  document.querySelector("#github-sharing-settings").addEventListener("click", showGithubSharingDialog);
-  document.querySelector("#github-sharing-close").addEventListener("click", () => githubDialog.close());
-  document.querySelector("#github-connect").addEventListener("click", async () => {
-    if (!githubAccessToken) {
-      await startGithubAuthorization();
-      return;
-    }
-    githubSharingError.textContent = "";
-    try {
-      const workerUrl = document.querySelector("#github-worker-url").value.trim().replace(/\/+$/, "");
-      if (workerUrl) {
-        const parsed = new URL(workerUrl);
-        if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
-          throw new Error("Enter the HTTPS origin of your Cloudflare Worker.");
-        }
-        githubSettings.workerUrl = parsed.origin;
-      }
-      await syncFromGitHub();
-      githubDialog.close();
-      showToast("The public list is up to date.");
-    } catch (error) {
-      githubSharingError.textContent = githubErrorMessage(error);
-      setGithubStatus("Saved locally · publish failed");
-    }
-  });
-  document.querySelector("#github-disconnect").addEventListener("click", disconnectGithub);
-  githubSharingForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (!githubAccessToken) startGithubAuthorization();
-  });
-
   main.addEventListener("input", (event) => {
     if (event.target.id === "word-search") {
       searchTerm = event.target.value;
@@ -1154,7 +866,6 @@
     } else if (action === "delete-word") {
       const word = data.words.find((item) => item.id === button.dataset.id);
       if (word && window.confirm(`Delete “${word.word}” from your word list?`)) {
-        if (!githubSyncState.deletedWordIds.includes(word.id)) githubSyncState.deletedWordIds.push(word.id);
         data.words = data.words.filter((item) => item.id !== word.id);
         if (currentWordId === word.id) currentWordId = null;
         saveData();
@@ -1171,7 +882,6 @@
     } else if (action === "delete-grammar") {
       const rule = data.grammar.find((item) => item.id === button.dataset.id);
       if (rule && window.confirm(`Delete the rule “${rule.title}”?`)) {
-        if (!githubSyncState.deletedGrammarIds.includes(rule.id)) githubSyncState.deletedGrammarIds.push(rule.id);
         data.grammar = data.grammar.filter((item) => item.id !== rule.id);
         saveData();
         renderGrammar();
@@ -1186,6 +896,7 @@
   });
 
   render();
-  loadSharedDataset().then(handleGithubCallback);
+  setDataStatus("Loading public data…");
+  loadSharedDataset();
   if (!data.profile.nickname) showNicknameDialog(true);
 })();
