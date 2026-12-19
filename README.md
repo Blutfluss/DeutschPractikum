@@ -25,6 +25,8 @@ Live writes require a GitHub App and a Cloudflare Worker. Do not use a personal 
 3. From the `github-auth` directory, set the App client secret as a Cloudflare Worker secret with `npx wrangler secret put GITHUB_APP_CLIENT_SECRET`, then deploy with `npx wrangler deploy`. Never put the client secret or a write token in this repository.
 4. After the Worker is deployed, open **Shared list** in the game and enter its HTTPS `workers.dev` URL. Connect GitHub and authorize the App. Use the same GitHub account on other devices; sign in again after closing or reloading the page.
 
+For Cloudflare Workers Builds, set the Worker project's **Root directory** to `github-auth` in **Settings → Build → Build Configuration**. The Wrangler config is in that folder, and the `npx wrangler preview` command must run from there to find it.
+
 The Worker exchanges the OAuth code using the secret stored server-side. The short-lived GitHub access and refresh tokens exist only in page memory, never in `localStorage`; reauthorization is required after a reload. The Worker accepts requests only from the Pages origin and uses PKCE and state validation. GitHub App installation scope limits writes to the selected repository. GitHub records the author of each public data commit.
 
 GitHub Pages hosts the app and public dataset. Without the GitHub App and Worker setup, the game still works with a browser-local copy, but edits will not be shared. Existing saved words without level or Kapitel metadata are kept and assigned to A1, Kapitel 1.
