@@ -1,4 +1,5 @@
 name = "wortgarten-github-auth"
+# Workers Builds must use github-auth as the root directory to find this config.
 main = "worker.js"
 compatibility_date = "2026-12-13"
 workers_dev = true
