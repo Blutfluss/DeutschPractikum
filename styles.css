@@ -31,11 +31,7 @@ button { cursor: pointer; }
 .profile-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #e9f2ee; color: var(--green); font-weight: 700; }
 .text-button { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px; }
 .text-button:hover { color: var(--green); }
-.github-sync-status { color: var(--muted); font-size: 10px; font-weight: 500; }
-.github-sharing-dialog { max-height: min(90vh, 760px); overflow-y: auto; }
-.github-sharing-dialog .form-field { margin-bottom: 10px; }
-.github-account-state { margin: 4px 0 8px; font-size: 11px; }
-.github-sharing-actions { flex-wrap: wrap; }
+.data-status { color: var(--muted); font-size: 10px; font-weight: 500; }
 .app-layout { flex: 1; width: min(1190px, 100%); margin: 0 auto; display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 48px; padding: 40px 30px 56px; }
 .sidebar { display: flex; flex-direction: column; }
 .nav-caption, .eyebrow { color: #a0a9b5; font: 700 10px Manrope, sans-serif; letter-spacing: 1.15px; }
@@ -163,6 +159,7 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
 .grammar-row h3 { margin: 1px 0 5px; font-size: 13px; letter-spacing: -.2px; }
 .grammar-row p { margin: 0; color: #687486; font-size: 11px; line-height: 1.6; white-space: pre-wrap; }
 .grammar-layout { display: grid; grid-template-columns: minmax(230px, .8fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
+.grammar-layout.list-only { grid-template-columns: minmax(0, 1fr); }
 .footer { padding: 16px 25px 22px; color: #9aa3af; font-size: 10px; text-align: center; }
 .footer span { margin-left: 6px; color: #b2bac4; }
 .nickname-dialog { width: min(420px, calc(100% - 32px)); padding: 29px; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 80px #1e2b3d2c; color: var(--ink); }
@@ -192,7 +189,7 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
   .profile-avatar { width: 27px; height: 27px; }
   .profile-name { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .profile-chip .text-button { padding: 4px; font-size: 10px; }
-  .github-sync-status { display: none; }
+  .data-status { display: none; }
   .app-layout { padding: 19px 14px 30px; gap: 16px; }
   .page-heading { align-items: flex-start; }
   .welcome-card { min-height: 145px; padding: 21px; }
@@ -223,7 +220,7 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; letter-spacing: -.7px
   .topbar { flex-wrap: wrap; row-gap: 4px; }
   .brand { flex: 1 0 100%; }
   .profile-chip { width: 100%; justify-content: flex-end; }
-  .github-sync-status { display: inline; }
+  .data-status { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }

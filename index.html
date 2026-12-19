@@ -19,8 +19,8 @@
           <span class="profile-avatar" id="profile-avatar" aria-hidden="true">?</span>
           <span class="profile-name" id="profile-name">Learner</span>
           <button class="text-button" type="button" id="change-name">Change name</button>
-          <span class="github-sync-status" id="github-sync-status" role="status">Local copy</span>
-          <button class="text-button" type="button" id="github-sharing-settings">Shared list</button>
+          <span class="data-status" id="data-status" role="status">Loading public data…</span>
+          <button type="button" class="button button-primary button-small" id="export-dataset" hidden>Download dataset</button>
         </div>
       </header>
 
@@ -30,7 +30,7 @@
           <nav class="main-nav">
             <button type="button" class="nav-link active" data-view="home"><span class="nav-icon" aria-hidden="true">⌂</span>Start</button>
             <button type="button" class="nav-link" data-view="grammar"><span class="nav-icon" aria-hidden="true">§</span>Grammatik</button>
-            <button type="button" class="nav-link" data-view="edit"><span class="nav-icon" aria-hidden="true">✎</span>Edit words</button>
+            <button type="button" class="nav-link" data-view="edit" hidden><span class="nav-icon" aria-hidden="true">✎</span>Edit words</button>
           </nav>
           <div class="sidebar-note">
             <span class="note-sparkle" aria-hidden="true">✳</span>
@@ -55,23 +55,6 @@
         <div class="dialog-actions">
           <button type="button" class="button button-quiet" id="cancel-name">Cancel</button>
           <button type="submit" class="button button-primary">Let’s go <span aria-hidden="true">→</span></button>
-        </div>
-      </form>
-    </dialog>
-
-    <dialog id="github-sharing-dialog" class="nickname-dialog github-sharing-dialog">
-      <form id="github-sharing-form">
-        <div class="dialog-mark" aria-hidden="true">↗</div>
-        <p class="eyebrow">PUBLIC · SHARED WITH EVERYONE</p>
-        <h1>Share words and grammar</h1>
-        <p class="muted">Vocabulary and grammar are published in the public Blutfluss/DeutschPractikum repository. GitHub shows your account as the author of edits. Your nickname and score stay in this browser.</p>
-        <div class="form-field"><label for="github-worker-url">Cloudflare Worker URL</label><input id="github-worker-url" type="url" autocomplete="url" placeholder="https://wortgarten-github-auth.example.workers.dev" required></div>
-        <p class="muted github-account-state" id="github-account-state"></p>
-        <p class="form-error" id="github-sharing-error" aria-live="polite"></p>
-        <div class="dialog-actions github-sharing-actions">
-          <button type="button" class="button button-quiet" id="github-sharing-close">Close</button>
-          <button type="button" class="button button-quiet" id="github-disconnect" hidden>Disconnect here</button>
-          <button type="button" class="button button-primary" id="github-connect">Connect GitHub</button>
         </div>
       </form>
     </dialog>
