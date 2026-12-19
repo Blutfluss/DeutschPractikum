@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "wortgarten.browser-data.v1";
+  const EDITOR_PREFERENCES_KEY = "wortgarten.editor-preferences.v1";
   const GITHUB_SETTINGS_KEY = "wortgarten.github-settings.v1";
   const GITHUB_SYNC_STATE_KEY = "wortgarten.github-sync-state.v1";
   const GITHUB_REPOSITORY = "Blutfluss/DeutschPractikum";
@@ -64,13 +65,13 @@
   let previousWordId = null;
   let answerLocked = false;
   let wordFilter = "noun";
+  let addDefaults = { level: "A1", chapter: 1 };
   let levelFilter = "all";
   let chapterFilter = "all";
   let gameLevel = "A1";
   let gameScope = "chapter:1";
   let searchTerm = "";
   let grammarFilter = "";
-  let isWordFormOpen = false;
 
   function freshData() {
     return {
@@ -123,6 +124,28 @@
     }
   }
 
+  function persistEditorPreferences() {
+    try {
+      localStorage.setItem(EDITOR_PREFERENCES_KEY, JSON.stringify({ category: wordFilter, addDefaults }));
+    } catch (error) {
+      console.warn("Could not save Wortgarten editor preferences.", error);
+    }
+  }
+
+  function loadEditorPreferences() {
+    const savedPreferences = readStoredObject(EDITOR_PREFERENCES_KEY);
+    if (!savedPreferences) return;
+    if (CATEGORIES.some((category) => category.id === savedPreferences.category)) {
+      wordFilter = savedPreferences.category;
+    }
+    const level = LEVELS.includes(savedPreferences.addDefaults?.level) ? savedPreferences.addDefaults.level : "A1";
+    const chapter = Number(savedPreferences.addDefaults?.chapter);
+    addDefaults = {
+      level,
+      chapter: Number.isInteger(chapter) && chaptersForLevel(level).includes(chapter) ? chapter : 1
+    };
+  }
+
   const hadSavedData = (() => {
     try {
       return localStorage.getItem(STORAGE_KEY) !== null;
@@ -142,6 +165,7 @@
   };
   let localRevision = 0;
   let data = loadData();
+  loadEditorPreferences();
 
   for (const key of ["wortgarten.supabase-config.v1", "wortgarten.supabase-session.v1", "wortgarten.supabase-sync-state.v1"]) {
     try {
@@ -760,8 +784,8 @@
     const word = data.words.find((item) => item.id === editingWordId) || null;
     const category = word?.category || wordFilter;
     const categoryOptions = CATEGORIES.map((item) => `<option value="${item.id}" ${category === item.id ? "selected" : ""}>${item.label}</option>`).join("");
-    const selectedLevel = word?.level || "A1";
-    const selectedChapter = word?.chapter || 1;
+    const selectedLevel = word?.level || addDefaults.level;
+    const selectedChapter = word?.chapter || addDefaults.chapter;
     const selectedGender = word?.gender || "masculine";
     const selectedArticle = word?.article || GENDERS[selectedGender].article;
     const filteredWords = data.words.filter((item) => {
@@ -780,8 +804,7 @@
           return `<button class="category-tab ${wordFilter === item.id ? "active" : ""}" type="button" data-filter="${item.id}" aria-pressed="${wordFilter === item.id}"><span>${item.label}</span><span class="category-count">${count}</span></button>`;
         }).join("")}
       </div>
-      <div class="editor-grid ${isWordFormOpen ? "has-word-form" : "list-only"}">
-        ${isWordFormOpen ? `
+      <div class="editor-grid has-word-form">
         <form class="surface form-card" id="word-form">
           <h2>${word ? "Edit word" : `Add ${categoryLabel(wordFilter)}`}</h2>
           <div class="form-field"><label for="word-category">Word type</label><select id="word-category" name="category">${categoryOptions}</select></div>
@@ -806,7 +829,6 @@
           <p class="form-error" id="word-error" aria-live="polite"></p>
           <div class="form-actions"><button type="submit" class="button button-primary">${word ? "Save changes" : "Add word"}</button>${word ? '<button type="button" class="button button-quiet" data-action="cancel-word-edit">Cancel</button>' : ""}</div>
         </form>
-        ` : ""}
         <section class="surface list-card">
           <div class="section-heading list-heading">
             <div><h2>${categoryLabel(wordFilter)} <span class="muted">(${filteredWords.length}${filteredWords.length !== categoryCount ? ` of ${categoryCount}` : ""})</span></h2><p>Words in this category</p></div>
@@ -1012,6 +1034,15 @@
       document.querySelector("#word-chapter-hint").textContent = event.target.value === "A1"
         ? "A1 words can be assigned to Kapitel 1–16."
         : "A2 words are assigned to Kapitel 1.";
+      if (!editingWordId) {
+        addDefaults = { level: event.target.value, chapter: Number(chapter.value) || 1 };
+        persistEditorPreferences();
+      }
+    } else if (event.target.id === "word-chapter") {
+      if (!editingWordId) {
+        addDefaults = { level: document.querySelector("#word-level").value, chapter: Number(event.target.value) || 1 };
+        persistEditorPreferences();
+      }
     } else if (event.target.id === "word-gender") {
       updateArticleFromGender();
     } else if (event.target.id === "word-article") {
@@ -1068,8 +1099,11 @@
       if (index >= 0) data.words[index] = entry;
       else data.words.unshift(entry);
       wordFilter = category;
+      if (index < 0) {
+        addDefaults = { level: entry.level, chapter: entry.chapter };
+      }
+      persistEditorPreferences();
       editingWordId = null;
-      isWordFormOpen = false;
       saveData();
       renderEditor();
       showToast(index >= 0 ? "Word updated." : "Word added to your dictionary.");
@@ -1105,19 +1139,17 @@
     else if (action === "next-word" || action === "skip-word") nextWord();
     else if (action === "add-word") {
       editingWordId = null;
-      isWordFormOpen = true;
       renderEditor();
       document.querySelector("#word-text").focus();
     }
     else if (action === "edit-word") {
       editingWordId = button.dataset.id;
       wordFilter = data.words.find((item) => item.id === editingWordId)?.category || wordFilter;
-      isWordFormOpen = true;
+      persistEditorPreferences();
       renderEditor();
       document.querySelector("#word-text").focus();
     } else if (action === "cancel-word-edit") {
       editingWordId = null;
-      isWordFormOpen = false;
       renderEditor();
     } else if (action === "delete-word") {
       const word = data.words.find((item) => item.id === button.dataset.id);
@@ -1148,6 +1180,7 @@
     }
     if (button.dataset.filter) {
       wordFilter = button.dataset.filter;
+      persistEditorPreferences();
       renderEditor();
     }
   });
