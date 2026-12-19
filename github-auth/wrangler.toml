@@ -7,3 +7,5 @@ workers_dev = true
 APP_ORIGIN = "https://blutfluss.github.io"
 APP_REDIRECT_URI = "https://blutfluss.github.io/DeutschPractikum/"
 GITHUB_APP_CLIENT_ID = "Iv23lixiPldxQH4MBZHU"
+
+[previews]
