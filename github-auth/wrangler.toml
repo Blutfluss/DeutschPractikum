@@ -1,4 +1,5 @@
 name = "wortgarten-github-auth"
+# From the repository root, Workers Builds must pass --config github-auth/wrangler.toml.
 main = "worker.js"
 compatibility_date = "2026-12-13"
 workers_dev = true
@@ -7,3 +8,5 @@ workers_dev = true
 APP_ORIGIN = "https://blutfluss.github.io"
 APP_REDIRECT_URI = "https://blutfluss.github.io/DeutschPractikum/"
 GITHUB_APP_CLIENT_ID = "Iv23lixiPldxQH4MBZHU"
+
+[previews]
