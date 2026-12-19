@@ -35,6 +35,110 @@
       "article": "Die",
       "plural": "Antworten",
       "pluralArticle": "Die"
+    },
+    {
+      "id": "word-mxupo9pu-iaca77",
+      "category": "other",
+      "word": "auch",
+      "translation": "",
+      "level": "A1",
+      "chapter": 2
+    },
+    {
+      "id": "word-mxupnwr6-6evd6u",
+      "category": "other",
+      "word": "als",
+      "translation": "",
+      "level": "A1",
+      "chapter": 2
+    },
+    {
+      "id": "word-mxupn602-9aaduu",
+      "category": "other",
+      "word": "woher",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupmllu-zz7hcw",
+      "category": "other",
+      "word": "wo",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupmh0i-22dcna",
+      "category": "other",
+      "word": "wie",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupm6ci-7jkrbe",
+      "category": "other",
+      "word": "und",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxuplzoi-fvlfz3",
+      "category": "other",
+      "word": "jetzt",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxuplrgy-oq5ggs",
+      "category": "other",
+      "word": "Entschuildgung",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupke7d-7ztsxi",
+      "category": "other",
+      "word": "in",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupk096-bc4git",
+      "category": "other",
+      "word": "bitte",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupjuwx-1ok74s",
+      "category": "other",
+      "word": "danke",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupje9u-req5ce",
+      "category": "other",
+      "word": "auf",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
+    },
+    {
+      "id": "word-mxupj171-5t6qgq",
+      "category": "other",
+      "word": "auf Wiedersehen",
+      "translation": "",
+      "level": "A1",
+      "chapter": 1
     }
   ],
   "grammar": [
